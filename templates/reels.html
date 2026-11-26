@@ -50,6 +50,7 @@
         aria-label="Reel playlist"
       >
         {% for reel in reels %}
+        {% if loop.index0 == 12 %}<template id="reelRowPending">{% endif %}
         <article
           class="reel-card inline-reel-card"
           role="button"
@@ -61,9 +62,9 @@
           <div class="reel-media inline-reel-media">
             <video
               class="reel-video inline-reel-video"
-              {% if reel.poster %}data-poster="{{ asset_url(reel.poster) }}"{% endif %}
-              {% if reel.poster_160 %}data-poster-small="{{ asset_url(reel.poster_160) }}"{% endif %}
-              {% if reel.poster_320 %}data-poster-medium="{{ asset_url(reel.poster_320) }}"{% endif %}
+              {% if reel.poster_url %}data-poster="{{ reel.poster_url }}"{% elif reel.poster %}data-poster="{{ asset_url(reel.poster) }}"{% endif %}
+              {% if reel.poster_url and reel.poster_url.endswith("?width=480") %}data-poster-small="{{ reel.poster_url|replace("?width=480", "?width=160") }}"{% elif reel.poster_160 %}data-poster-small="{{ asset_url(reel.poster_160) }}"{% endif %}
+              {% if reel.poster_url and reel.poster_url.endswith("?width=480") %}data-poster-medium="{{ reel.poster_url|replace("?width=480", "?width=320") }}"{% elif reel.poster_320 %}data-poster-medium="{{ asset_url(reel.poster_320) }}"{% endif %}
               data-src="{{ reel.url }}"
               muted
               loop
@@ -77,9 +78,17 @@
           </div>
           <noscript><a href="{{ reel.url }}">Play video {{ loop.index }}</a></noscript>
         </article>
+        {% if loop.last and loop.index > 12 %}</template>{% endif %}
         {% endfor %}
       </div>
     </div>
+    {% if reels|length > 12 %}
+    <noscript>
+      <ul>
+        {% for reel in reels[12:] %}<li><a href="{{ reel.url }}">Play reel {{ loop.index + 12 }}</a></li>{% endfor %}
+      </ul>
+    </noscript>
+    {% endif %}
   </div>
   {% else %}
   <div class="card bg-dark border-gold p-4 p-md-5 text-center">
@@ -110,7 +119,7 @@
         "@type": "ListItem",
         "position": {{ loop.index }},
         "name": {{ ('California Earrings jewelry reel ' ~ loop.index)|tojson }},
-        "url": {{ (base_url ~ reel.url)|tojson }}
+        "url": {{ (reel.url if reel.url.startswith("https://") else base_url ~ reel.url)|tojson }}
       }{% if not loop.last %},{% endif %}
       {% endfor %}
     ]

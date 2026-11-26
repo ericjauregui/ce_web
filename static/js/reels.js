@@ -6,5 +6,7 @@
     trackId: "reelRow",
     defaultStatus: "Tap any reel for sound",
     enableArrowNav: true,
+    pauseWhenOutOfView: true,
+    pendingTemplateId: "reelRowPending",
   });
 })();

@@ -6,6 +6,8 @@ import io
 from pathlib import Path
 from typing import Any
 
+from domains.image_assets import catalog_thumbnail_sources
+
 
 MAX_ITEM_NOTE_LENGTH = 500
 
@@ -99,7 +101,7 @@ def order_rows_from_items(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return rows
 
 
-def _build_pdf_image(image_path: Path, *, width: int = 40, height: int = 40, max_image_size: tuple[int, int] = (96, 96), jpeg_quality: int = 68) -> Any:
+def _build_pdf_image(image_path: Path | io.BytesIO, *, width: int = 40, height: int = 40, max_image_size: tuple[int, int] = (96, 96), jpeg_quality: int = 68) -> Any:
     from PIL import Image as PillowImage
     from reportlab.platypus import Image
 
@@ -224,6 +226,7 @@ def cart_to_pdf_bytes(
     *,
     customer: dict[str, Any] | None = None,
     order_id: str = "",
+    image_sources: dict[str, bytes | Path] | None = None,
 ) -> bytes:
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import letter
@@ -299,13 +302,17 @@ def cart_to_pdf_bytes(
     total_items = len(order_rows)
     total_quantity = sum(int(row.get("quantity") or 0) for row in order_rows)
 
+    if image_sources is None:
+        image_sources = catalog_thumbnail_sources(
+            product_images_dir, (str(row.get("image") or "").strip() for row in order_rows)
+        )
     for row in order_rows:
         image_cell: Any = ""
         image_name = str(row.get("image") or "").strip()
-        image_path = product_images_dir / image_name if image_name else None
-        if image_path and image_path.exists():
+        source = image_sources.get(image_name)
+        if source is not None:
             try:
-                image_cell = _build_pdf_image(image_path)
+                image_cell = _build_pdf_image(io.BytesIO(source) if isinstance(source, bytes) else source)
             except Exception:
                 image_cell = ""
 

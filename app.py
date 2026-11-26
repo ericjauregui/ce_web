@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+
 import os
 from datetime import date, timedelta
 from functools import lru_cache
@@ -24,8 +25,8 @@ from domains.connect import load_connect_event as load_connect_event_from_path
 from domains.rate_limiting import install_rate_limiting
 from domains.emailing import send_order_email
 from domains.faqs import load_faqs as load_faqs_from_path
-from domains.file_cache import get_path_version
-from domains.image_assets import PRODUCT_IMAGE_SIZES
+from domains.file_cache import get_path_version, load_json_cached
+from domains.image_assets import PRODUCT_IMAGE_SIZES, catalog_media_url as resolve_catalog_media_url
 from domains.image_asset_cache import ImageAssetCache
 from domains.site_routes import register_site_routes
 from domains.site_analytics import install_analytics_session_cookie
@@ -134,12 +135,33 @@ def hero_image_url(filename: str) -> str:
     return _image_url(image.path, image.version, g.image_static_base)
 
 
-def optimized_image_url(filename: str) -> str:
+def catalog_media_url(filename: str, width: int) -> str | None:
+    return resolve_catalog_media_url(BASE_DIR / "static", filename, width)
+
+
+def optimized_image_url(filename: str, width: int = 320) -> str:
+    if url := catalog_media_url(filename, width):
+        return url
     image = _image_selection(filename)
     return _image_url(image.path, image.version, g.image_static_base)
 
 
 def product_image_attributes(filename: str, usage: str = "catalog") -> dict[str, str]:
+    if catalog_media_url(filename, 320):
+        metadata = load_json_cached(BASE_DIR / "static/optimized/responsive-manifest.json", {}).get(filename, {})
+        original_width = metadata.get("width", 0)
+        widths = {
+            "cart": (80, 160),
+            "collection": (80, 160),
+            "catalog": (160, 320, 480, 640, 960),
+            "trade": (160, 320, 480, 640, 960),
+            "detail": (320, 480, 640, 960, 1200),
+        }[usage]
+        variants = [f"{catalog_media_url(filename, width)} {width}w"
+                    for width in widths if width <= original_width]
+        if variants:
+            return {"srcset": ", ".join(variants), "sizes": PRODUCT_IMAGE_SIZES[usage]}
+        return {}
     image = _image_selection(filename)
     if not image.candidates:
         return {}

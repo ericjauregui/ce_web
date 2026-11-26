@@ -25,6 +25,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from domains.cart import cart_to_pdf_bytes, country_export_code
+from domains.image_assets import catalog_thumbnail_sources
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -514,20 +515,16 @@ def _inline_image_attachments() -> dict[str, tuple[bytes, str, str, str]]:
 
 
 def _product_thumbnail_attachments(
-    items: list[dict[str, Any]], base_dir: Path,
+    items: list[dict[str, Any]], base_dir: Path, *,
+    sources: dict[str, bytes | Path] | None = None,
 ) -> dict[str, tuple[bytes, str, str, str]]:
-    """Embed small JPEG previews of local photos, once per filename."""
-    root = (base_dir / "static" / "product_images").resolve()
+    """Embed small JPEG previews, once per filename."""
+    if sources is None:
+        sources = catalog_thumbnail_sources(base_dir / "static" / "product_images",
+                                            (str(item.get("image") or "").strip() for item in items))
     attachments = {}
-    for item in items:
-        filename = str(item.get("image") or "").strip()
-        if not filename or filename in attachments or Path(filename).name != filename:
-            continue
-        path = root / filename
-        if path.suffix.lower() not in {".jpg", ".jpeg", ".png", ".gif"}:
-            continue
-        if path.resolve().parent != root:
-            continue
+    for filename, source in sources.items():
+        path = io.BytesIO(source) if isinstance(source, bytes) else source
         try:
             with Image.open(path) as source:
                 thumbnail = ImageOps.exif_transpose(source)
@@ -561,7 +558,10 @@ def make_message(
     company = "California Earrings"
     subject = f"{company} | Wholesale Order"
 
-    thumbnails = _product_thumbnail_attachments(items, base_dir)
+    product_images_dir = base_dir / "static" / "product_images"
+    sources = catalog_thumbnail_sources(product_images_dir,
+                                        (str(item.get("image") or "").strip() for item in items))
+    thumbnails = _product_thumbnail_attachments(items, base_dir, sources=sources)
     thumbnail_cids = {name: image[3] for name, image in thumbnails.items()}
     inline_images = _inline_image_attachments()
     logo_cid = inline_images["logo"][3] if "logo" in inline_images else None
@@ -637,12 +637,12 @@ def make_message(
         }
         for item in items
     ]
-    product_images_dir = base_dir / "static" / "product_images"
     pdf_bytes = cart_to_pdf_bytes(
         pdf_order_rows,
         product_images_dir,
         customer=customer,
         order_id=order_id,
+        image_sources=sources,
     )
     pdf_filename = csv_path.name.replace(".csv", ".pdf")
 

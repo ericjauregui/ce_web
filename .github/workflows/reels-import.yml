@@ -1,0 +1,66 @@
+name: Import California Earrings reels
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Check the profile and R2 without writing
+        type: boolean
+        default: false
+      backfill:
+        description: Enumerate the public profile beyond the recent batch
+        type: boolean
+        default: false
+      start:
+        description: First position for a historical batch
+        type: string
+        default: '1'
+      publish_website:
+        description: Publish the verified R2 website manifest
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: california-earrings-reels-import
+  cancel-in-progress: false
+
+jobs:
+  import-reels:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install media tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install yt-dlp==2026.11.23 python-dotenv==1.2.1
+      - name: Import latest reels
+        env:
+          CLOUDFLARE_R2_CE_REELS_ACCESS_KEY: ${{ secrets.CLOUDFLARE_R2_CE_REELS_ACCESS_KEY }}
+          CLOUDFLARE_R2_CE_REELS_SECRET: ${{ secrets.CLOUDFLARE_R2_CE_REELS_SECRET }}
+          REELS_DRY_RUN: ${{ inputs.dry_run }}
+          REELS_BACKFILL: ${{ inputs.backfill }}
+          REELS_START: ${{ inputs.start }}
+        run: |
+          args=(--start "$REELS_START" --report reels-import-report.json)
+          if [[ "$REELS_DRY_RUN" == true ]]; then args+=(--dry-run); fi
+          if [[ "$REELS_BACKFILL" == true ]]; then args+=(--backfill); fi
+          python scripts/product_reels_tv_workflow/sync_tiktok.py "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reels-import-report
+          path: reels-import-report.json
+          if-no-files-found: ignore
+      - name: Publish website manifest
+        if: inputs.publish_website && !inputs.dry_run
+        env:
+          CLOUDFLARE_R2_CE_REELS_ACCESS_KEY: ${{ secrets.CLOUDFLARE_R2_CE_REELS_ACCESS_KEY }}
+          CLOUDFLARE_R2_CE_REELS_SECRET: ${{ secrets.CLOUDFLARE_R2_CE_REELS_SECRET }}
+          REELS_MEDIA_BASE_URL: ${{ vars.REELS_MEDIA_BASE_URL }}
+        run: python scripts/product_reels_tv_workflow/publish_manifest.py

@@ -1,0 +1,56 @@
+name: Build three California Earrings TV mixes
+on:
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: Optional shuffle seed
+        type: string
+      curate:
+        description: Use OpenAI Decisions to curate the TV playlist
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+concurrency:
+  group: california-earrings-reels-tv
+  cancel-in-progress: false
+
+jobs:
+  build-tv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install python-dotenv==1.2.1
+      - name: Build portrait MP4
+        env:
+          CLOUDFLARE_R2_CE_REELS_ACCESS_KEY: ${{ secrets.CLOUDFLARE_R2_CE_REELS_ACCESS_KEY }}
+          CLOUDFLARE_R2_CE_REELS_SECRET: ${{ secrets.CLOUDFLARE_R2_CE_REELS_SECRET }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          REELS_TV_CURATE: ${{ inputs.curate }}
+          REELS_TV_SEED: ${{ inputs.seed }}
+        run: |
+          args=()
+          if [[ -n "$REELS_TV_SEED" ]]; then
+            args+=(--seed "$REELS_TV_SEED")
+          fi
+          if [[ "$REELS_TV_CURATE" == true ]]; then
+            args+=(--curate)
+          fi
+          python scripts/product_reels_tv_workflow/build_r2_tv.py --upload "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: california-earrings-tv
+          path: |
+            scripts/product_reels_tv_workflow/output/builds/**/*.mp4
+            scripts/product_reels_tv_workflow/output/builds/**/build-report.json
+          if-no-files-found: error
+          retention-days: 7

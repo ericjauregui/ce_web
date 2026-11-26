@@ -1,0 +1,77 @@
+{
+  "r2_prefix": "website_reels/",
+  "protected": [
+    {
+      "filename": "owner-welcome-v2.mp4",
+      "always_include_in_tv": true
+    },
+    {
+      "filename": "miguel_showroom_thanksgiving_speech.mp4",
+      "always_include_in_tv": true
+    },
+    {
+      "filename": "v12044gd0000cv0gnonog65stss4sep0.MP4",
+      "always_include_in_tv": true
+    },
+    {
+      "filename": "v12044gd0000cv338pvog65s3srdbhog.MP4",
+      "always_include_in_tv": true
+    },
+    {
+      "filename": "v12044gd0000cvo2dinog65q99k49irg.MP4",
+      "always_include_in_tv": true
+    },
+    {
+      "filename": "v15044gf0000d0j2hnnog65tq17pmop0.MP4",
+      "always_include_in_tv": true
+    },
+    {
+      "filename": "v15044gf0000d0mc36nog65kcoknnnv0.MP4",
+      "always_include_in_tv": true
+    },
+    {
+      "filename": "v15044gf0000d1au49fog65ov60t6kl0.MP4",
+      "always_include_in_tv": true
+    },
+    {
+      "filename": "v15044gf0000d1c9d3fog65uslr1pgog.MP4",
+      "always_include_in_tv": true
+    },
+    {
+      "filename": "v15044gf0000d1o8rnvog65l547dvmog.MP4",
+      "always_include_in_tv": true
+    },
+    {
+      "filename": "v15044gf0000d5juq57og65o4t1hugpg.MP4",
+      "always_include_in_tv": true
+    },
+    {
+      "filename": "v15044gf0000d5ukplfog65o1bq60710.MP4",
+      "always_include_in_tv": true
+    },
+    {
+      "filename": "v15044gf0000d6b47nfog65hdd6irec0.MP4",
+      "always_include_in_tv": true
+    },
+    {
+      "filename": "v15044gf0000d6celhvog65hp28gmueg.MP4",
+      "always_include_in_tv": true
+    },
+    {
+      "filename": "v15044gf0000d21dftvog65rs2v3ug50.MP4",
+      "always_include_in_tv": true
+    },
+    {
+      "filename": "v15044gf0000d28k8pnog65o08bn9iug.MP4",
+      "always_include_in_tv": true
+    },
+    {
+      "filename": "v15044gf0000d472o77og65lji51fev0.MP4",
+      "always_include_in_tv": true
+    },
+    {
+      "filename": "v12044gd0000cun43v7og65naalte2j0.MP4",
+      "always_include_in_tv": true
+    }
+  ]
+}

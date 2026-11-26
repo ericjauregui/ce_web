@@ -4,11 +4,11 @@ from pathlib import Path
 from typing import Any
 
 from domains.catalog import Section, build_sections, filter_products
-from domains.reels import load_random_reels
+from domains.reels import load_website_reels
 
 
 def load_latest_reels(reels_path: Path, limit: int = 15) -> list[dict[str, str]]:
-    return load_random_reels(reels_path, limit=limit)
+    return load_website_reels(reels_path)[:max(0, limit)]
 
 
 def _strip_section_item_tags_for_render(sections: list[Any]) -> list[Any]:

@@ -1,9 +1,32 @@
 from __future__ import annotations
 
+import json
+import os
 import random
+from threading import Lock
+from time import monotonic
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
 from pathlib import Path
 
 from domains.file_cache import get_path_version
+
+
+def local_reel_posters(reels_dir: Path, filename: str) -> dict[str, str]:
+    if Path(filename).name != filename:
+        return {}
+    version = get_path_version(reels_dir / filename)
+    if version is None:
+        return {}
+    poster_name = f"{filename}.{version}.webp"
+    if not (reels_dir / "posters" / poster_name).is_file():
+        return {}
+    posters = {"poster": f"reels/posters/{poster_name}"}
+    for width in (160, 320):
+        sized = poster_name.removesuffix(".webp") + f".{width}.webp"
+        if (reels_dir / "posters" / sized).is_file():
+            posters[f"poster_{width}"] = f"reels/posters/{sized}"
+    return posters
 
 
 def discover_reels(reels_dir: Path) -> list[dict[str, str]]:
@@ -22,13 +45,7 @@ def discover_reels(reels_dir: Path) -> list[dict[str, str]]:
             continue
 
         reel = {"filename": name, "url": f"/static/reels/{name}"}
-        poster_name = f"{name}.{get_path_version(entry)}.webp"
-        if (reels_dir / "posters" / poster_name).is_file():
-            reel["poster"] = f"reels/posters/{poster_name}"
-            for width in (160, 320):
-                sized = poster_name.removesuffix('.webp') + f'.{width}.webp'
-                if (reels_dir / "posters" / sized).is_file():
-                    reel[f"poster_{width}"] = f"reels/posters/{sized}"
+        reel.update(local_reel_posters(reels_dir, name))
         reels.append(reel)
 
     reels.sort(key=lambda reel: reel["filename"].lower())
@@ -46,3 +63,64 @@ def load_random_reels(reels_dir: Path, limit: int | None = None) -> list[dict[st
     if limit is None:
         return reels
     return reels[: max(0, limit)]
+
+
+_manifest_lock = Lock()
+_manifest_source = None
+_manifest_reels = None
+_manifest_refresh_at = 0.0
+
+
+def load_website_reels(reels_dir: Path) -> list[dict[str, str]]:
+    """Shuffle a validated remote manifest, with last-good and local fallbacks."""
+    source = os.getenv("REELS_WEBSITE_MANIFEST_URL")
+    if not source:
+        return load_random_reels(reels_dir)
+
+    global _manifest_source, _manifest_reels, _manifest_refresh_at
+    with _manifest_lock:
+        if source != _manifest_source:
+            _manifest_source, _manifest_reels, _manifest_refresh_at = source, None, 0.0
+        if monotonic() >= _manifest_refresh_at:
+            _manifest_refresh_at = monotonic() + 60
+            try:
+                origin = urlsplit(source)
+                if origin.scheme != "https" or not origin.hostname:
+                    raise ValueError("Expected an HTTPS manifest URL")
+                media_request = Request(source, headers={"User-Agent": "CaliforniaEarrings-Media/1.0",
+                                                         "Accept": "application/json"})
+                with urlopen(media_request, timeout=5) as response:
+                    manifest = json.loads(response.read(2_000_000))
+                rows = manifest["videos"]
+                if manifest["schema_version"] != 2 or not isinstance(rows, list) or not rows:
+                    raise ValueError("Invalid reels manifest")
+                verified = []
+                seen = set()
+                for row in rows:
+                    reel = {"filename": row["filename"], "url": row["url"]}
+                    if not isinstance(reel["filename"], str):
+                        raise ValueError("Invalid reel filename")
+                    if "poster_url" in row:
+                        reel["poster_url"] = row["poster_url"]
+                    for field in ("url", "poster_url"):
+                        if field in reel:
+                            media = urlsplit(reel[field])
+                            if media.scheme != "https" or media.netloc != origin.netloc:
+                                raise ValueError("Reel media origin differs from manifest")
+                    if reel["url"] in seen:
+                        raise ValueError("Duplicate reel URL")
+                    seen.add(reel["url"])
+                    verified.append(reel)
+                _manifest_reels = verified
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                pass
+        if _manifest_reels is not None:
+            # Keep existing local poster assets available for archived reels
+            # whose media moved to R2 before poster metadata was introduced.
+            return shuffled_reels([
+                reel if "poster_url" in reel else {
+                    **local_reel_posters(reels_dir, reel["filename"]), **reel,
+                }
+                for reel in _manifest_reels
+            ])
+    return load_random_reels(reels_dir)

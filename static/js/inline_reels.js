@@ -38,6 +38,7 @@
       statusNodeId = null,
       defaultStatus = "Tap any reel for sound",
       enableArrowNav = false,
+      pendingTemplateId = null,
       activeStatusText = null,
       pauseWhenOutOfView = false,
     } = options || {};
@@ -52,6 +53,7 @@
     const manualPlayback = reducedMotion || Boolean(navigator.connection?.saveData);
     track.classList.toggle("is-manual-playback", manualPlayback);
 
+    const pending = pendingTemplateId && document.getElementById(pendingTemplateId);
     const cards = Array.from(track.querySelectorAll(".inline-reel-card"));
     const videos = Array.from(track.querySelectorAll(".inline-reel-video"));
     const statusNode = statusNodeId
@@ -773,6 +775,7 @@
       const keepFullscreen =
         keepFullscreenOnAdvance || isVideoPresentingFullscreen(currentVideo);
       const currentIndex = getPlaybackIndexForCard(currentCard);
+      if (currentIndex === cards.length - 1) appendReelBatch();
       if (currentIndex < 0 || cards.length < 2) {
         return;
       }
@@ -863,7 +866,11 @@
         };
         poster.src = source;
       }
-      videos.forEach((video) => observer ? observer.observe(video) : showPreview(video));
+      function observePreview(video) {
+        if (observer) observer.observe(video);
+        else showPreview(video);
+      }
+      videos.forEach(observePreview);
       if (observer && window.catalogHeroReady) {
         window.catalogHeroReady.then(() => {
           observer.disconnect();
@@ -887,9 +894,10 @@
           }
         });
       }, { passive: true });
+      return observePreview;
     }
 
-    videos.forEach((video) => {
+    function bindReelVideo(video) {
       const card = video.closest(".inline-reel-card");
       if (!card) {
         return;
@@ -963,8 +971,31 @@
       });
 
       syncCardState(card, false);
-    });
-    scheduleThumbnailPriming();
+    }
+    videos.forEach(bindReelVideo);
+    const observePreview = scheduleThumbnailPriming();
+
+    function appendReelBatch() {
+      if (!pending?.content?.firstElementChild) return;
+      const batch = [...pending.content.children].slice(0, 12);
+      for (const card of batch) {
+        track.insertBefore(card, pending);
+        cards.push(card);
+        const video = card.querySelector(".inline-reel-video");
+        videos.push(video);
+        bindReelVideo(video);
+        bindReelHover(card);
+        observePreview(video);
+      }
+      queueScrollCueRefresh();
+    }
+
+    if (pending?.content?.firstElementChild) {
+      track.addEventListener("scroll", () => {
+        const remaining = track.scrollWidth - track.clientWidth - track.scrollLeft;
+        if (remaining <= track.clientWidth) appendReelBatch();
+      }, { passive: true });
+    }
 
     function autoActivateFirstCard() {
       const firstCard = cards[0];
@@ -1104,8 +1135,8 @@
       { passive: true },
     );
 
-    if (supportsHover) {
-      cards.forEach((card) => {
+    function bindReelHover(card) {
+      if (supportsHover) {
         card.addEventListener("mouseenter", () => {
           if (card === activeCard) {
             revealControlsForCard(card, { autoHide: false });
@@ -1122,8 +1153,9 @@
 
           scheduleControlsHide(card.querySelector(".inline-reel-video"), 120);
         });
-      });
+      }
     }
+    cards.forEach(bindReelHover);
 
     if (enableArrowNav) {
       document.addEventListener("keydown", (event) => {
@@ -1134,6 +1166,7 @@
         const currentIndex = activeCard ? cards.indexOf(activeCard) : -1;
         const startIndex = currentIndex >= 0 ? currentIndex : 0;
         const direction = event.key === "ArrowRight" ? 1 : -1;
+        if (direction > 0 && startIndex === cards.length - 1) appendReelBatch();
         const nextIndex =
           (startIndex + direction + cards.length) % cards.length;
         const nextCard = cards[nextIndex];

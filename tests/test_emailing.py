@@ -87,15 +87,20 @@ class EmailingTests(unittest.TestCase):
         ]
 
     def test_receipt_embeds_compressed_product_photo_once(self) -> None:
+        root = Path(self._tempdir.name)
+        photo = root / "static" / "product_images" / "101SB.jpg"
+        photo.parent.mkdir(parents=True)
+        Image.new("RGB", (1200, 1200), "gold").save(photo)
         items = [dict(code="101SB", name="Gold Earrings", quantity=2, image="101SB.jpg", notes="First"),
                  dict(code="101SB", name="Gold Earrings", quantity=1, image="101SB.jpg", notes="Second"),
                  dict(code="missing", name="No photo", quantity=1, image="absent-photo.jpg")]
-        message = emailing.make_message("#CE1", self._customer(), items, "", Path("order.csv"), emailing._load_email_settings())
+        message = emailing.make_message("#CE1", self._customer(), items, "", Path("order.csv"),
+                                        emailing._load_email_settings(), base_dir=root)
         photos = [part for part in message.walk() if part.get_filename() == "101SB.jpg"]
         self.assertEqual(len(photos), 1)
         data = photos[0].get_payload(decode=True)
         self.assertLess(len(data), 12 * 1024)
-        self.assertLess(len(data), (emailing.BASE_DIR / "static/product_images/101SB.jpg").stat().st_size)
+        self.assertLess(len(data), photo.stat().st_size)
         with Image.open(io.BytesIO(data)) as image:
             self.assertEqual(image.format, "JPEG")
             self.assertLessEqual(max(image.size), 112)

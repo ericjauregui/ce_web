@@ -1,0 +1,17 @@
+name = "ce-media"
+main = "media_worker.mjs"
+compatibility_date = "2026-11-25"
+workers_dev = true
+
+[[r2_buckets]]
+binding = "REELS_BUCKET"
+bucket_name = "ce-assets"
+
+[images]
+binding = "IMAGES"
+
+[[routes]]
+pattern = "media.californiaearrings.com"
+zone_name = "californiaearrings.com"
+custom_domain = true
+

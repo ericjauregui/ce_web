@@ -36,9 +36,9 @@
           <div class="latest-video-card__media inline-reel-media">
             <video
               class="latest-video-preview inline-reel-video"
-              {% if reel.poster %}data-poster="{{ asset_url(reel.poster) }}"{% endif %}
-              {% if reel.poster_160 %}data-poster-small="{{ asset_url(reel.poster_160) }}"{% endif %}
-              {% if reel.poster_320 %}data-poster-medium="{{ asset_url(reel.poster_320) }}"{% endif %}
+              {% if reel.poster_url %}data-poster="{{ reel.poster_url }}"{% elif reel.poster %}data-poster="{{ asset_url(reel.poster) }}"{% endif %}
+              {% if reel.poster_url and reel.poster_url.endswith("?width=480") %}data-poster-small="{{ reel.poster_url|replace("?width=480", "?width=160") }}"{% elif reel.poster_160 %}data-poster-small="{{ asset_url(reel.poster_160) }}"{% endif %}
+              {% if reel.poster_url and reel.poster_url.endswith("?width=480") %}data-poster-medium="{{ reel.poster_url|replace("?width=480", "?width=320") }}"{% elif reel.poster_320 %}data-poster-medium="{{ asset_url(reel.poster_320) }}"{% endif %}
               data-src="{{ reel.url }}"
               muted
               loop

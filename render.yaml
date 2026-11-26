@@ -13,3 +13,7 @@ services:
         sync: false
       - key: SESSION_COOKIE_SECURE
         value: "true"
+      - key: CATALOG_MEDIA_BASE_URL
+        sync: false
+      - key: REELS_WEBSITE_MANIFEST_URL
+        sync: false

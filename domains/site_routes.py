@@ -16,7 +16,7 @@ from domains.connect import (
 from domains.connect_analytics import CONNECT_ACTIONS, ConnectAnalytics
 from domains.file_cache import load_json_cached
 from domains.homepage import build_homepage_context, load_latest_reels
-from domains.reels import load_random_reels
+from domains.reels import load_website_reels
 from domains.orders import DatabaseConfigurationError
 from domains.site_analytics import (
     ANALYTICS_SESSION_COOKIE, EVENT_TYPES, SiteAnalytics, normalize_click_target,
@@ -426,7 +426,7 @@ def register_site_routes(
 
     @app.route("/reels")
     def reels_page():
-        reels = load_random_reels(get_reels_path())
+        reels = load_website_reels(get_reels_path())
         return render_template("reels.html", reels=reels)
 
     @app.route("/favicon.ico")
