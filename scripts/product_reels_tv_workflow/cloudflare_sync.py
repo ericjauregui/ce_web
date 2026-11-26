@@ -54,7 +54,7 @@ def run_step(script, timeout, *args):
             raise subprocess.CalledProcessError(returncode, command)
 
 
-def import_complete(report):
+def import_complete(report, *, check_only=False):
     accepted = {
         'already_present', 'imported', 'outside_365_days',
         'outside_365_days_profile_date', 'previously_verified_outside_365_days',
@@ -64,7 +64,7 @@ def import_complete(report):
     return (
         report.get('status') == 'complete'
         and report.get('full_profile_scan') is True
-        and report.get('dry_run') is False
+        and report.get('dry_run') is check_only
         and bool(ids)
         and sorted(ids) == sorted(row['id'] for row in results if row['status'] in accepted)
         and len(ids) == len(results)
@@ -75,14 +75,23 @@ def main():
     started = datetime.now(timezone.utc)
     stamp = started.strftime('%Y%m%dT%H%M%S%fZ')
     config = r2_config()
+    check_only = os.getenv('REELS_SYNC_CHECK_ONLY') == '1'
     with TemporaryDirectory() as directory:
         report_path = Path(directory) / 'import.json'
         report = {'status': 'failed'}
         stage = 'import'
         try:
-            run_step('sync_tiktok.py', 600, '--backfill', '--downloads', '80',
-                     '--report', str(report_path))
+            import_args = ['--backfill', '--downloads', '80', '--report', str(report_path)]
+            if check_only:
+                import_args.append('--dry-run')
+            run_step('sync_tiktok.py', 600, *import_args)
             report = json.loads(report_path.read_text())
+            if check_only:
+                run_step('publish_manifest.py', 210, '--check-only')
+                if not import_complete(report, check_only=True):
+                    raise RuntimeError('Read-only check found posts requiring acquisition or verification')
+                print('Read-only reel sync check passed. No R2 writes.', flush=True)
+                return
             if not import_complete(report):
                 raise RuntimeError('Import incomplete; the live manifest was preserved')
             stage = 'publish'
@@ -98,15 +107,18 @@ def main():
             report['scheduled_at'] = os.getenv('REELS_SYNC_RUN_ID')
             report['started_at'] = started.isoformat()
             report_path.write_text(json.dumps(report, indent=2) + '\n')
-            audit_key = f'website_reels/audits/{stamp}.json'
-            upload(config, audit_key, report_path, 'application/json')
-            print(f"Reel sync publication: {report['publication']}; audit: {audit_key}", flush=True)
+            if not check_only:
+                audit_key = f'website_reels/audits/{stamp}.json'
+                upload(config, audit_key, report_path, 'application/json')
+                print(f"Reel sync publication: {report['publication']}; audit: {audit_key}", flush=True)
 
 
 if __name__ == '__main__':
     try:
         main()
     except Exception as error:
+        if os.getenv('REELS_SYNC_CHECK_ONLY') == '1':
+            raise
         try:
             send_failure_alert(error)
         except Exception as alert_error:

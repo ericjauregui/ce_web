@@ -5,14 +5,14 @@ const resumeScheduledSyncAt = Date.parse("2027-01-01T11:00:00Z");
 export class ReelSync extends DurableObject {
   currentRun;
 
-  run(scheduledTime) {
-    this.currentRun ??= this.runOnce(scheduledTime).finally(() => {
+  run(scheduledTime, checkOnly) {
+    this.currentRun ??= this.runOnce(scheduledTime, checkOnly).finally(() => {
       this.currentRun = undefined;
     });
     return this.currentRun;
   }
 
-  async runOnce(scheduledTime) {
+  async runOnce(scheduledTime, checkOnly) {
     const container = this.ctx.container;
     if (!container.running) {
       const { CLOUDFLARE_R2_CE_REELS_ACCESS_KEY, CLOUDFLARE_R2_CE_REELS_SECRET } = this.env;
@@ -33,6 +33,7 @@ export class ReelSync extends DurableObject {
           SMTP_USER: this.env.SMTP_USER,
           SMTP_PASS: this.env.SMTP_PASS,
           REELS_SYNC_RUN_ID: new Date(scheduledTime).toISOString(),
+          REELS_SYNC_CHECK_ONLY: checkOnly ? "1" : "0",
         },
       });
     }
@@ -42,10 +43,14 @@ export class ReelSync extends DurableObject {
 
 export default {
   async scheduled(controller, env) {
+    if (controller.cron !== "0 11 1 * *") {
+      await env.REEL_SYNC.getByName("read-only-check").run(controller.scheduledTime, true);
+      return;
+    }
     if (controller.scheduledTime < resumeScheduledSyncAt) {
       console.log("Skipping reel sync until January 1, 2027 at 11:00 UTC");
       return;
     }
-    await env.REEL_SYNC.getByName("monthly").run(controller.scheduledTime);
+    await env.REEL_SYNC.getByName("monthly").run(controller.scheduledTime, false);
   },
 };

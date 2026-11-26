@@ -15,7 +15,9 @@ from sync_tiktok import HERE, r2, r2_config, upload
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--preview', type=Path, help='Write a local inventory preview without publishing')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--preview', type=Path, help='Write a local inventory preview without publishing')
+    modes.add_argument('--check-only', action='store_true', help='Verify publication prerequisites without writing to R2')
     args = parser.parse_args()
     config = r2_config()
     origin = os.environ.get('REELS_MEDIA_BASE_URL', '').rstrip('/')
@@ -103,6 +105,9 @@ def main():
         payload = Path(directory) / 'website.json'
         payload.write_text(json.dumps({'schema_version': 2, 'generated_at': now.isoformat(),
                                        'videos': videos}) + '\n')
+        if args.check_only:
+            print(f'Validated manifest for {len(videos)} reels, including {len(required)} protected.')
+            return
         stamp = now.strftime('%Y%m%dT%H%M%S%fZ')
         upload(config, f'website_reels/manifests/history/{stamp}.json', payload, 'application/json')
         status = r2(config, stable_key, '--upload-file', str(payload),
