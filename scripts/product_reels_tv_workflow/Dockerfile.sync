@@ -1,0 +1,9 @@
+FROM python:3.12-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+RUN pip install --no-cache-dir yt-dlp==2026.11.23 python-dotenv==1.2.1
+WORKDIR /app
+COPY sync_tiktok.py r2_inventory.py publish_manifest.py stage_reel_posters.py cloudflare_sync.py protected_reels.json legacy_reels.json ./
+RUN pip install --no-cache-dir Pillow==12.1.1
+ENV PYTHONUNBUFFERED=1
+CMD ["python", "cloudflare_sync.py"]

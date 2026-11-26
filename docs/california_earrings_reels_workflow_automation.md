@@ -406,7 +406,7 @@ scripts/reels/requirements.txt
 - [ ] TV selection balances visual categories and length, not view ranking or “top 30.” Protected `always_include_in_tv` rules honored.
 - [ ] One portrait 1080×1920 H.264/AAC MP4; 1080×1800 content + 120px black footer; California Earrings actual logo and website legible throughout.
 - [ ] Aspect ratio preserved, no product crop, no overlay obscures earrings; source audio included, silence inserted where absent, loudness reasonably normalized.
-- [ ] FAT32 USB output size <4 GiB; tested in portrait TV Repeat One mode with sound; can rerun locally and download export.
+- [ ] FAT32 USB output size <4 GiB; tested in portrait TV Repeat One mode with sound; can rerun locally and download export. The operator confirmed actual-TV USB playback.
 - [ ] TV generation failure does not modify `website.json`, media library or production site.
 
 ### Site performance / operations

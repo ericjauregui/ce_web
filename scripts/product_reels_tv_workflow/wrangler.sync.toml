@@ -1,0 +1,29 @@
+name = "ce-reels-sync"
+main = "reels-sync-worker.mjs"
+compatibility_date = "2026-11-26"
+workers_dev = false
+preview_urls = false
+
+[observability]
+enabled = true
+
+[triggers]
+crons = ["0 11 1 * *"]
+
+[vars]
+REELS_MEDIA_BASE_URL = "https://media.californiaearrings.com"
+
+[[containers]]
+class_name = "ReelSync"
+scheduling_policy = "durable_object"
+
+[containers.images.base]
+dockerfile = "./Dockerfile.sync"
+
+[[durable_objects.bindings]]
+name = "REEL_SYNC"
+class_name = "ReelSync"
+
+[exports.ReelSync]
+type = "durable-object"
+storage = "sqlite"

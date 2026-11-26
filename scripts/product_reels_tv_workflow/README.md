@@ -242,3 +242,25 @@ set `CATALOG_MEDIA_BASE_URL=https://media.californiaearrings.com` and
 To roll back to bundled media, deploy a prior release that includes those
 files and unset the two media variables. Existing website eligibility rules
 still apply to the public reel feed.
+
+### Scheduled Cloudflare import
+
+`wrangler.sync.toml` defines the private `ce-reels-sync` Worker and
+its job container. It runs at 11:00 UTC on the first day of each month.
+The separate `ce-media` Worker continues to serve public media.
+
+The container uses the pinned yt-dlp dependency with the existing request
+pacing and FFmpeg validation. It allows 10 minutes for acquisition and
+3.5 minutes for manifest publication. A failed or incomplete import
+(including a missing source format or an exhausted download budget) leaves
+the public manifest in place. Each completed attempt writes a private audit
+under `website_reels/audits/` and surfaces failures in Worker observability.
+
+Cloudflare Containers requires Workers Paid. Cloudflare Workers Builds can
+build the image from Git without local Docker. Connect the repository to the
+separate `ce-reels-sync` Worker with production branch `main`, root directory
+`scripts/product_reels_tv_workflow`, and deploy command
+`npx wrangler@4.168.0 deploy --config wrangler.sync.toml`.
+Set the two existing R2 S3 credentials as runtime Worker secrets, scoped to
+`ce-assets`. Verify a container run and configure failure notifications.
+The media Worker's `wrangler.toml` is a separate deployment.

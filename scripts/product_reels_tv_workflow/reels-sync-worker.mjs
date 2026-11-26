@@ -1,0 +1,40 @@
+import { DurableObject } from "cloudflare:workers";
+
+export class ReelSync extends DurableObject {
+  currentRun;
+
+  run(scheduledTime) {
+    this.currentRun ??= this.runOnce(scheduledTime).finally(() => {
+      this.currentRun = undefined;
+    });
+    return this.currentRun;
+  }
+
+  async runOnce(scheduledTime) {
+    const container = this.ctx.container;
+    if (!container.running) {
+      const { CLOUDFLARE_R2_CE_REELS_ACCESS_KEY, CLOUDFLARE_R2_CE_REELS_SECRET } = this.env;
+      if (!CLOUDFLARE_R2_CE_REELS_ACCESS_KEY || !CLOUDFLARE_R2_CE_REELS_SECRET) {
+        throw new Error("R2 credentials are missing");
+      }
+      container.start({
+        image: container.images.base,
+        instance: "basic",
+        enableInternet: true,
+        env: {
+          CLOUDFLARE_R2_CE_REELS_ACCESS_KEY,
+          CLOUDFLARE_R2_CE_REELS_SECRET,
+          REELS_MEDIA_BASE_URL: this.env.REELS_MEDIA_BASE_URL,
+          REELS_SYNC_RUN_ID: new Date(scheduledTime).toISOString(),
+        },
+      });
+    }
+    await container.monitor();
+  }
+}
+
+export default {
+  async scheduled(controller, env) {
+    await env.REEL_SYNC.getByName("monthly").run(controller.scheduledTime);
+  },
+};
