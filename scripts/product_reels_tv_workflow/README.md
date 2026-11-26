@@ -262,5 +262,8 @@ separate `ce-reels-sync` Worker with production branch `main`, root directory
 `scripts/product_reels_tv_workflow`, and deploy command
 `npx wrangler@4.168.0 deploy --config wrangler.sync.toml`.
 Set the two existing R2 S3 credentials as runtime Worker secrets, scoped to
-`ce-assets`. Verify a container run and configure failure notifications.
+`ce-assets`. Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, and `SMTP_PASS` as
+runtime Worker secrets from the existing SMTP relay. The container sends
+failure alerts to `REELS_ALERT_EMAIL` using TLS. Worker failures before the
+Python process starts are visible in Cloudflare Observability.
 The media Worker's `wrangler.toml` is a separate deployment.

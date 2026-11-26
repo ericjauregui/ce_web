@@ -12,6 +12,7 @@ crons = ["0 11 1 * *"]
 
 [vars]
 REELS_MEDIA_BASE_URL = "https://media.californiaearrings.com"
+REELS_ALERT_EMAIL = "Eric.jauregui@ymail.com"
 
 [[containers]]
 class_name = "ReelSync"

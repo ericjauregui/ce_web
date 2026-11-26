@@ -1,14 +1,42 @@
 """Run a bounded scheduled import and publish only after successful verification."""
 from datetime import datetime, timezone
+from email.message import EmailMessage
 import json
 import os
 from pathlib import Path
 import signal
+import smtplib
+import ssl
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
 from sync_tiktok import HERE, r2_config, upload
+
+
+def send_failure_alert(error):
+    sender = os.environ['SMTP_USER']
+    message = EmailMessage()
+    message['From'] = sender
+    message['To'] = os.environ['REELS_ALERT_EMAIL']
+    message['Subject'] = 'California Earrings reel sync failed'
+    message.set_content(
+        f"Scheduled run: {os.getenv('REELS_SYNC_RUN_ID') or 'unknown'}\n"
+        f'Error type: {type(error).__name__}\n'
+        'See the ce-reels-sync container logs in Cloudflare for details.\n'
+    )
+    host = os.environ['SMTP_HOST']
+    port = int(os.environ['SMTP_PORT'])
+    tls = ssl.create_default_context()
+    if port == 465:
+        connection = smtplib.SMTP_SSL(host, port, timeout=10, context=tls)
+    else:
+        connection = smtplib.SMTP(host, port, timeout=10)
+    with connection as client:
+        if port != 465:
+            client.starttls(context=tls)
+        client.login(sender, os.environ['SMTP_PASS'])
+        client.send_message(message)
 
 
 def run_step(script, timeout, *args):
@@ -76,4 +104,12 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except Exception as error:
+        try:
+            send_failure_alert(error)
+        except Exception as alert_error:
+            print(f'Reel sync failure alert could not be sent: {type(alert_error).__name__}',
+                  file=sys.stderr, flush=True)
+        raise

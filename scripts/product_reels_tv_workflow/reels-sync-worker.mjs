@@ -25,6 +25,11 @@ export class ReelSync extends DurableObject {
           CLOUDFLARE_R2_CE_REELS_ACCESS_KEY,
           CLOUDFLARE_R2_CE_REELS_SECRET,
           REELS_MEDIA_BASE_URL: this.env.REELS_MEDIA_BASE_URL,
+          REELS_ALERT_EMAIL: this.env.REELS_ALERT_EMAIL,
+          SMTP_HOST: this.env.SMTP_HOST,
+          SMTP_PORT: this.env.SMTP_PORT,
+          SMTP_USER: this.env.SMTP_USER,
+          SMTP_PASS: this.env.SMTP_PASS,
           REELS_SYNC_RUN_ID: new Date(scheduledTime).toISOString(),
         },
       });
