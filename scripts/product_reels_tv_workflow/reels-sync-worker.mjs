@@ -1,5 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 
+const resumeScheduledSyncAt = Date.parse("2027-01-01T11:00:00Z");
+
 export class ReelSync extends DurableObject {
   currentRun;
 
@@ -40,6 +42,10 @@ export class ReelSync extends DurableObject {
 
 export default {
   async scheduled(controller, env) {
+    if (controller.scheduledTime < resumeScheduledSyncAt) {
+      console.log("Skipping reel sync until January 1, 2027 at 11:00 UTC");
+      return;
+    }
     await env.REEL_SYNC.getByName("monthly").run(controller.scheduledTime);
   },
 };
