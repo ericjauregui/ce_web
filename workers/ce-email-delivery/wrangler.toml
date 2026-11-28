@@ -11,4 +11,18 @@ enabled = true
 ORDER_SITE_ORIGIN = "https://californiaearrings.com"
 
 [triggers]
-crons = ["* * * * *"]
+crons = ["0 * * * *"]
+
+[[routes]]
+pattern = "order-email.californiaearrings.com"
+custom_domain = true
+
+[[queues.producers]]
+queue = "ce-order-email"
+binding = "ORDER_EMAIL_QUEUE"
+
+[[queues.consumers]]
+queue = "ce-order-email"
+max_batch_size = 1
+max_retries = 3
+retry_delay = 60

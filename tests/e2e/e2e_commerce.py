@@ -204,11 +204,23 @@ class CommerceE2ETests(BaseE2ETest):
         token = "synthetic-worker-credential"
         self._stack.enter_context(patch.dict("os.environ", {
             "ORDER_EMAIL_WORKER_ENABLED": "1",
+            "ORDER_EMAIL_WAKE_TOKEN": "synthetic-wake-credential",
             "ORDER_EMAIL_WORKER_TOKEN_SHA256": hashlib.sha256(token.encode()).hexdigest(),
         }))
         self._add_item(self.valid_code)
         self._fill_checkout()
+        wake_connection = self._stack.enter_context(patch("domains.order_email_delivery.HTTPSConnection"))
+
+        def record_wake(*args, **kwargs):
+            with Session(self.repository.engine) as db:
+                self.assertEqual(db.scalar(select(OrderRecord)).email_status, "pending")
+
+        wake_connection.return_value.request.side_effect = record_wake
+        wake_connection.return_value.getresponse.return_value.status = 202
         self._submit_checkout()
+        wake_connection.return_value.request.assert_called_once_with(
+            "POST", "/wake", headers={"Authorization": "Bearer synthetic-wake-credential"},
+        )
         self.assertIn("Email delivery is still being confirmed", self.page.locator("main").inner_text())
         self.assertEqual(self.sent_messages, [])
         self.assertEqual(self.context.request.post(f"{self.base_url}/internal/order-email/claim").status, 404)

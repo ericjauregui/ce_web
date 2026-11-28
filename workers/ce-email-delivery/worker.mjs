@@ -54,6 +54,7 @@ async function deliver(env, token, mime) {
 export async function drainOrderEmails(env) {
   const counts = { accepted: 0, retry: 0, failed: 0, review: 0 };
   let token;
+  let retryDelay = 0;
   for (let i = 0; i < JOBS_PER_TICK; i++) {
     const claim = await orderRequest(env, 'claim');
     if (claim.status === 204) break;
@@ -71,6 +72,7 @@ export async function drainOrderEmails(env) {
       const result = await orderRequest(env, 'finish', { id, lease, outcome: 'retry', before_send: true });
       if (!result.ok) throw new Error('Could not record pre-send email retry');
       counts.retry++;
+      retryDelay = Number(result.headers.get('X-Order-Email-Retry-Seconds'));
       break;
     }
     const start = await orderRequest(env, 'start', { id, lease });
@@ -81,12 +83,42 @@ export async function drainOrderEmails(env) {
     const finish = await orderRequest(env, 'finish', { id, lease, outcome });
     if (!finish.ok) throw new Error('Could not record Graph delivery outcome');
     counts[outcome]++;
-    if (outcome === 'retry') break;
+    if (outcome === 'retry') {
+      retryDelay = Number(finish.headers.get('X-Order-Email-Retry-Seconds'));
+      break;
+    }
+  }
+  if (retryDelay > 0) {
+    await env.ORDER_EMAIL_QUEUE.send({ wake: true }, { delaySeconds: retryDelay + 1 });
   }
   return counts;
 }
 
+async function validWakeToken(request, env) {
+  const received = request.headers.get('Authorization');
+  if (!env.ORDER_EMAIL_WAKE_TOKEN || !received?.startsWith('Bearer ')) return false;
+  const encoder = new TextEncoder();
+  const [left, right] = await Promise.all([
+    crypto.subtle.digest('SHA-256', encoder.encode(received.slice(7))),
+    crypto.subtle.digest('SHA-256', encoder.encode(env.ORDER_EMAIL_WAKE_TOKEN)),
+  ]);
+  return crypto.subtle.timingSafeEqual(left, right);
+}
+
 export default {
+  async fetch(request, env) {
+    if (request.method !== 'POST' || new URL(request.url).pathname !== '/wake'
+        || !await validWakeToken(request, env)) {
+      return new Response(null, { status: 404 });
+    }
+    await env.ORDER_EMAIL_QUEUE.send({ wake: true });
+    return new Response(null, { status: 202 });
+  },
+
+  async queue(_batch, env) {
+    console.log('order email queue wake', await drainOrderEmails(env));
+  },
+
   async scheduled(_event, env) {
     console.log('order email outbox poll', await drainOrderEmails(env));
   },

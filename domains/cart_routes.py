@@ -24,7 +24,7 @@ from domains.cart import (
 from domains.catalog import products_by_code
 from domains.emailing import OrderEmailDeliveryError
 from domains.emailing import build_order_csv
-from domains.order_email_delivery import email_worker_enabled, register_order_email_delivery
+from domains.order_email_delivery import email_worker_enabled, register_order_email_delivery, wake_order_email_worker
 from domains.orders import (
     DatabaseConfigurationError,
     IdempotencyConflictError,
@@ -535,6 +535,9 @@ def register_cart_routes(
                 # The order itself is durable. A download can be rebuilt from the
                 # stored snapshots if this secondary update briefly fails.
                 pass
+
+        if created.created and worker_delivery:
+            wake_order_email_worker()
 
         if not created.created or worker_delivery:
             session["cart"] = {}

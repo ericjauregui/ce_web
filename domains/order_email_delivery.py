@@ -1,11 +1,12 @@
 """Authenticated internal handoff from the order outbox to the email Worker."""
 
 import hashlib
+from http.client import HTTPSConnection, HTTPException
 import os
 import re
 import secrets
 
-from flask import abort, jsonify, request
+from flask import abort, current_app, jsonify, request
 
 from domains.emailing import _load_email_settings, make_order_email_payload
 
@@ -17,6 +18,21 @@ def worker_token_digest() -> str:
 
 def email_worker_enabled() -> bool:
     return bool(worker_token_digest()) and os.getenv("ORDER_EMAIL_WORKER_ENABLED") == "1"
+
+
+def wake_order_email_worker() -> None:
+    token = os.getenv("ORDER_EMAIL_WAKE_TOKEN")
+    if not token:
+        return
+    connection = HTTPSConnection("order-email.californiaearrings.com", timeout=2)
+    try:
+        connection.request("POST", "/wake", headers={"Authorization": f"Bearer {token}"})
+        if connection.getresponse().status != 202:
+            current_app.logger.warning("Order email wake was rejected. The outbox retains the job.")
+    except (OSError, HTTPException):
+        current_app.logger.warning("Order email wake failed. The outbox retains the job.")
+    finally:
+        connection.close()
 
 
 def register_order_email_delivery(app, get_repository):
@@ -67,8 +83,10 @@ def register_order_email_delivery(app, get_repository):
         preparing = job.get("before_send") is True
         if preparing and outcome != "retry":
             abort(400)
-        saved = get_repository().finish_email_job(job["id"], job["lease"], outcome, preparing=preparing)
-        return "", 204 if saved else 409
+        retry_delay = get_repository().finish_email_job(job["id"], job["lease"], outcome, preparing=preparing)
+        if retry_delay is None:
+            return "", 409
+        return "", 204, {"X-Order-Email-Retry-Seconds": str(retry_delay)}
 
     @app.get("/internal/order-email/status")
     def order_email_status():

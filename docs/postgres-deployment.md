@@ -82,10 +82,15 @@ The command prints only the order number, timestamp, order/email states, and cou
 
 Production orders can queue their email in `order_email_jobs` in the same
 transaction as the order. The checkout confirmation and private downloads
-are available as soon as the order is saved. A scheduled `ce-email-delivery`
-Worker claims jobs over an authenticated HTTPS endpoint, sends the existing
+are available after the order is saved. Render then calls the authenticated
+`POST https://order-email.californiaearrings.com/wake` endpoint with a short
+timeout. It enqueues a wake signal carrying no order data. Cloudflare Queues
+invokes the `ce-email-delivery` Worker, which claims jobs over HTTPS, sends the existing
 branded MIME receipt through Microsoft Graph, and records the result. Render
-still prepares the message and PDF from the saved order snapshot.
+still prepares the message and PDF from the saved order snapshot. The Worker
+queues delayed wakes for retryable sends and checks the outbox hourly to
+recover missed notifications. Set the same random `ORDER_EMAIL_WAKE_TOKEN`
+in Render and in the Worker. This token can only request a queue wake.
 
 Set a random `ORDER_EMAIL_WORKER_TOKEN` as a Worker secret and store its
 hex SHA-256 digest in Render as `ORDER_EMAIL_WORKER_TOKEN_SHA256`. The Worker

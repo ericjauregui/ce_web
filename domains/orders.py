@@ -650,7 +650,7 @@ class OrderRepository:
 
     def finish_email_job(
         self, job_id: int, lease: str, outcome: str, *, preparing: bool = False,
-    ) -> bool:
+    ) -> int | None:
         now = datetime.now(timezone.utc)
         expected_state = "preparing" if preparing else "sending"
         with Session(self.engine) as session, session.begin():
@@ -659,13 +659,14 @@ class OrderRepository:
                 OrderEmailJob.state == expected_state,
             ).with_for_update())
             if job is None:
-                return False
+                return None
             job.attempts += 1
             job.lease_until = None
             if outcome == "retry" and job.attempts < 5:
                 job.state = "pending"
-                job.available_at = now + timedelta(minutes=2 ** (job.attempts - 1))
-                return True
+                retry_delay = 60 * 2 ** (job.attempts - 1)
+                job.available_at = now + timedelta(seconds=retry_delay)
+                return retry_delay
 
             job.state = "failed" if outcome == "retry" else outcome
             record = session.get(OrderRecord, job.id)
@@ -679,7 +680,7 @@ class OrderRepository:
                 record.email_error = "Worker email delivery failed"
             else:
                 record.email_error = "Worker delivery requires reconciliation"
-            return True
+            return 0
 
     def email_job_counts(self) -> dict[str, int]:
         from sqlalchemy import func
