@@ -294,21 +294,26 @@ Catalog drawers measure their contents when opened, instead of measuring all pro
 on startup. Fixed-aspect-ratio product image wrappers use `content-visibility: auto`;
 product text, controls, section anchors, and document structure stay available.
 
-### Quality-first hero compression
+### Storefront backgrounds
 
-The homepage uses full-resolution quality-98 WebP copies of its three existing hero
-compositions. No resizing, cropping, breakpoint, CSS background positioning, or viewport
-changes are involved. `cwebp -sharp_yuv` preserves color edges more accurately during
-conversion. Encoding is lossy; the originals and earlier lossless alternatives remain
-available, and stale/missing/corrupt optimized heroes fall back automatically.
+Production uses width-specific Cloudflare WebPs derived from the source artwork
+in private R2. The three homepage originals are tracked by SHA-256 in
+`catalog/artwork_sources.json`. Three small local WebPs support offline
+development and recovery.
 
-After editing a source hero, run `uv run python -m scripts.optimize_heroes` (requires
-libwebp's `cwebp` and Pillow), visually review jewelry edges/dark texture at mobile,
-tablet, desktop, and high-density sizes, then rebuild the CSS manifest if its inputs
-changed. Include `static/optimized/heroes/` and `hero-manifest.json` in deployment.
-The generator verifies unchanged dimensions/metadata and a conservative pixel-error
-limit; this numerical guard does not replace visual review. Both preload URLs and
-background URLs use the same fingerprinted hero helper to avoid duplicate requests.
+To edit a homepage source, restore the archived artwork into a working directory:
+
+```sh
+uv run python scripts/product_reels_tv_workflow/restore_artwork.py --output /tmp/ce-artwork
+```
+
+After editing the source in that directory, stage it in R2 and rebuild the local
+fallback. Review the result at mobile, tablet, and desktop widths.
+
+```sh
+uv run python scripts/product_reels_tv_workflow/stage_site_backgrounds.py --source-root /tmp/ce-artwork
+uv run python -m scripts.optimize_heroes --source-root /tmp/ce-artwork
+```
 
 ### Server-side image metadata cache
 

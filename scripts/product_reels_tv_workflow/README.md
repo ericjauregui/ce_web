@@ -112,9 +112,9 @@ the last good result in the running server process, or uses local reels on cold 
 
 ### Public media origin
 
-The current deployment uses `https://ce-media.eric-jauregui.workers.dev`.
-Use that origin in the variables below until the site's Cloudflare DNS zone
-is available to the Worker account. The branded hostname steps are optional.
+Production uses the `https://media.californiaearrings.com` custom domain.
+Keep that origin in the storefront and publishing configuration if the
+Cloudflare account's `workers.dev` subdomain changes.
 
 1. In Cloudflare **Workers & Pages**, create a Worker and deploy the contents
    of `media_worker.mjs`. Add an **R2 bucket** binding named `REELS_BUCKET`

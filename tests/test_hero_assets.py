@@ -2,29 +2,27 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from PIL import Image, ImageChops, ImageStat
-from domains.image_assets import hero_image_path
+from PIL import Image
+from domains.image_assets import hero_image_path, site_image_key
 from domains.file_cache import get_path_version
 
 
 class HeroAssetTests(unittest.TestCase):
-    def test_generated_heroes_keep_full_dimensions_and_metadata(self):
+    def test_archived_heroes_keep_verified_local_fallbacks(self):
         root = Path(__file__).resolve().parents[1] / 'static'
         manifest = json.loads((root / 'optimized/hero-manifest.json').read_text())
         self.assertEqual(len(manifest), 3)
         for filename, entry in manifest.items():
             with self.subTest(filename=filename):
-                self.assertEqual(get_path_version(root / filename), entry['source_version'])
-                self.assertEqual(get_path_version(root / entry['path']), entry['version'])
-                self.assertEqual(hero_image_path(root, filename), entry['path'])
-                with Image.open(root / filename) as source, Image.open(root / entry['path']) as image:
-                    self.assertEqual(source.size, image.size)
-                    self.assertEqual(image.size, (entry['width'], entry['height']))
-                    for key in ('icc_profile', 'exif'):
-                        self.assertEqual(source.info.get(key), image.info.get(key))
-                    stats = ImageStat.Stat(ImageChops.difference(source.convert('RGB'), image.convert('RGB')))
-                    self.assertLess(sum(stats.mean) / 3, 2)
-                self.assertLess((root / entry['path']).stat().st_size, (root / filename).stat().st_size)
+                delivery = entry['delivery']
+                self.assertFalse((root / filename).exists())
+                self.assertEqual(site_image_key(root, filename),
+                                 f"site_images/{entry['source_version']}/{Path(filename).name}")
+                self.assertEqual(get_path_version(root / delivery['path']), delivery['version'])
+                self.assertEqual(hero_image_path(root, filename), delivery['path'])
+                with Image.open(root / delivery['path']) as image:
+                    self.assertEqual(image.size, (delivery['width'], delivery['height']))
+                self.assertLess((root / delivery['path']).stat().st_size, 160_000)
 
     def test_missing_corrupt_or_stale_hero_falls_back(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -1,0 +1,34 @@
+{
+  "assets/hero_bg.png": {
+    "key": "site_images/4ef82725d12d0478/hero_bg.png",
+    "sha256": "4ef82725d12d0478a7ea9af367b3a51b96ea8414a218695397b431275b99849d"
+  },
+  "assets/hero_bg_mobile_compact.png": {
+    "key": "site_images/7709a2074af792f0/hero_bg_mobile_compact.png",
+    "sha256": "7709a2074af792f0a358cbaa410a3caf0f74ac9e04b509c93c10a41e8070e089"
+  },
+  "assets/hero_bg_wide.png": {
+    "key": "site_images/e0645d21156a9248/hero_bg_wide.png",
+    "sha256": "e0645d21156a92483f2940c0dbd15ca3ac83cd37d81e062ee46e3ba74f96957b"
+  },
+  "assets/social/backdrops/site.png": {
+    "key": "artwork_sources/b678ac6c45df17b0b2dfe150a5e27b8149c6762157bb1f02d49b037cb19d0824/site.png",
+    "sha256": "b678ac6c45df17b0b2dfe150a5e27b8149c6762157bb1f02d49b037cb19d0824"
+  },
+  "assets/social/backdrops/trade-shows.png": {
+    "key": "artwork_sources/a823cdb211dcab9e3b87bf3a7e20b34cbbe0ece49c2875d77ca5679e238864e1/trade-shows.png",
+    "sha256": "a823cdb211dcab9e3b87bf3a7e20b34cbbe0ece49c2875d77ca5679e238864e1"
+  },
+  "assets/social/sources/site-classic-logo.png": {
+    "key": "artwork_sources/2d24d48392bbcef7195a5e737c5896706e79aff6ae503fe68cee1fa83cc1c699/site-classic-logo.png",
+    "sha256": "2d24d48392bbcef7195a5e737c5896706e79aff6ae503fe68cee1fa83cc1c699"
+  },
+  "assets/social/sources/trade-shows-jis-fall-v3.png": {
+    "key": "artwork_sources/d4c8d265733832a729765e8a1c98dbfcbdc21d40b79863c21dc2a1c5578cdb84/trade-shows-jis-fall-v3.png",
+    "sha256": "d4c8d265733832a729765e8a1c98dbfcbdc21d40b79863c21dc2a1c5578cdb84"
+  },
+  "assets/social/trade-shows-v2.jpg": {
+    "key": "artwork_sources/551b387c962c1a8a464e3671bbe496d1320b1b91fa0323342ad9228b9a8a3b69/trade-shows-v2.jpg",
+    "sha256": "551b387c962c1a8a464e3671bbe496d1320b1b91fa0323342ad9228b9a8a3b69"
+  }
+}

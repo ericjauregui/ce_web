@@ -2,7 +2,7 @@
 
 Run with `.venv/bin/python -m scripts.optimize_images` after changing source
 images or fonts. Originals remain authoritative; runtime falls back to them
-when a generated copy is missing or stale. Hero copies stay full-resolution.
+when a generated copy is missing or stale. Homepage fallback crops are generated separately.
 Product thumbnails use Lanczos resizing followed by lossless encoding.
 """
 
@@ -135,7 +135,7 @@ def sync_css_asset_versions() -> None:
 
 def main() -> None:
     products = json.loads((ROOT / "catalog/products.json").read_text())
-    filenames = sorted(set(HEROES) | {f"product_images/{p['image']}" for p in products})
+    filenames = sorted({f"product_images/{p['image']}" for p in products})
     manifest = {}
     previous_path = STATIC / "optimized/manifest.json"
     previous = json.loads(previous_path.read_text()) if previous_path.exists() else {}

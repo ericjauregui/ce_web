@@ -4,7 +4,7 @@ const posterPath = /^website_reels\/posters\/[a-z0-9_-]+\.(?:jpg|webp)$/i;
 
 const catalogPath = /^catalog_images\/[0-9a-f]{16}\/[a-z0-9_.-]+\.(?:jpg|webp)$/i;
 const siteImagePath = /^site_images\/[0-9a-f]{16}\/[a-z0-9_.-]+\.(?:png|jpg|webp)$/i;
-const siteWidths = new Set(['768', '960', '1200', '1440', '1920']);
+const siteWidths = new Set(['640', '768', '960', '1200', '1440', '1920']);
 const widths = new Set(['80', '160', '320', '480', '640', '960', '1200']);
 
 async function optimized(request, env, ctx, key, url) {

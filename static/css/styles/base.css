@@ -224,7 +224,7 @@ main {
     radial-gradient(118% 84% at 50% 6%, rgb(var(--gold-rgb) / 0.11), transparent 62%),
     radial-gradient(104% 76% at 50% 97%, rgb(var(--gold-rgb) / 0.1), transparent 74%),
     linear-gradient(180deg, rgba(6, 6, 6, 0.63) 0%, rgba(10, 10, 10, 0.71) 56%, rgba(13, 13, 13, 0.79) 100%),
-    var(--hero-bg-url, url("/static/assets/hero_bg.png"));
+    var(--hero-bg-url, url("/static/optimized/heroes/hero_bg.png.1280.webp"));
   /* Fill the hero; responsive artwork keeps jewelry inside the visible frame. */
   background-color: #0d0d0d;
   background-size: auto, auto, auto, cover;

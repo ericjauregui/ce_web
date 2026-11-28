@@ -140,7 +140,8 @@ def background_variants(desktop: str = "", mobile: str = "") -> list[tuple[str, 
     fallback = asset_url
     if desktop:
         sizes = [
-            ("(width < 560px)", mobile or desktop, 768),
+            ("(width < 420px)", mobile or desktop, 640),
+            ("(420px <= width < 560px)", mobile or desktop, 768),
             ("(560px <= width < 768px)", mobile or desktop, 960),
             ("(768px <= width < 1200px)", desktop, 1200),
             ("(1200px <= width < 1600px)", desktop, 1440),

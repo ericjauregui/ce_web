@@ -1,16 +1,14 @@
-"""Build full-resolution fallbacks and smaller hero WebPs.
+"""Build the bundled hero WebPs from restored or newly edited source artwork.
 
-Run: uv run python -m scripts.optimize_heroes
+Run: uv run python -m scripts.optimize_heroes --source-root /path/to/artwork
 Delivery sizes retain each source crop and the existing responsive breakpoints.
 """
+import argparse
 from io import BytesIO
 from pathlib import Path
-import subprocess
-import tempfile
-from PIL import Image, ImageChops, ImageStat
+from PIL import Image
 from scripts.optimize_images import HEROES, STATIC, fingerprint, write_manifest
 
-QUALITY = 98
 DELIVERY_QUALITY = 78
 DELIVERY_WIDTHS = {
     'assets/hero_bg.png': 1280,
@@ -36,38 +34,14 @@ def build_delivery(filename: str, source: Path, source_version: str) -> dict:
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--source-root', type=Path, required=True)
+    args = parser.parse_args()
     manifest = {}
-    with tempfile.TemporaryDirectory() as directory:
-        for filename in HEROES:
-            source = STATIC / filename
-            output = Path(directory) / (source.name + '.webp')
-            subprocess.run(['cwebp', '-quiet', '-q', str(QUALITY), '-m', '6',
-                            '-sharp_yuv', '-metadata', 'all', str(source), '-o', str(output)], check=True)
-            with Image.open(source) as original, Image.open(output) as decoded:
-                if original.size != decoded.size:
-                    raise ValueError(f'Hero dimensions changed: {filename}')
-                for key in ('icc_profile', 'exif'):
-                    if original.info.get(key) != decoded.info.get(key):
-                        raise ValueError(f'Hero metadata changed: {filename}: {key}')
-                difference = ImageStat.Stat(ImageChops.difference(original.convert('RGB'), decoded.convert('RGB')))
-                error = sum(difference.mean) / 3
-                # An asset-integrity guard, not a substitute for visual review.
-                if error > 2:
-                    raise ValueError(f'Hero requires visual review/new encoding settings: {filename}')
-                width, height = original.size
-            data = output.read_bytes()
-            if len(data) >= source.stat().st_size:
-                raise ValueError(f'No size improvement: {filename}')
-            destination = f'optimized/heroes/{source.name}.webp'
-            target = STATIC / destination
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
-            manifest[filename] = {'source_version': fingerprint(source.read_bytes()),
-                                  'path': destination, 'version': fingerprint(data),
-                                  'width': width, 'height': height, 'quality': QUALITY,
-                                  'sharp_yuv': True, 'mean_channel_error': error}
-            manifest[filename]['delivery'] = build_delivery(filename, source, manifest[filename]['source_version'])
-            print(f'{filename}: {width}x{height}, {len(data):,} bytes, mean channel error {error:.3f}/255')
+    for filename in HEROES:
+        source = args.source_root / filename
+        version = fingerprint(source.read_bytes())
+        manifest[filename] = {'source_version': version, 'delivery': build_delivery(filename, source, version)}
     write_manifest('hero-manifest.json', manifest)
 
 

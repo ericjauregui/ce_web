@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 from threading import RLock
 
+from domains.image_assets import artwork_source_version
 from domains.file_cache import get_path_version, load_json_cached
 
 
@@ -41,10 +42,11 @@ class ImageAssetCache:
         self._entries = OrderedDict()
         self._manifests = tuple(static_root / 'optimized' / name for name in (
             'manifest.json', 'responsive-manifest.json', 'hero-manifest.json'))
+        self._archived_sources = static_root.parent / 'catalog/artwork_sources.json'
 
     def snapshot(self) -> ManifestSnapshot:
         """Check three manifest stamps once per request, parse only on change."""
-        generation = tuple(_stamp(str(path)) for path in self._manifests)
+        generation = tuple(_stamp(str(path)) for path in (*self._manifests, self._archived_sources))
         with self._lock:
             if self._snapshot is None or self._snapshot.generation != generation:
                 manifests = [load_json_cached(path, {}) for path in self._manifests]
@@ -66,8 +68,8 @@ class ImageAssetCache:
             lossless = snapshot.lossless.get(filename)
             responsive = snapshot.responsive.get(filename)
             hero_entry = snapshot.heroes.get(filename) if hero else None
-            delivery = hero_entry.get('delivery') if hero_entry else None
-            for entry in (lossless, hero_entry, delivery):
+            delivery = hero_entry.get('delivery', hero_entry) if hero_entry else None
+            for entry in (lossless, delivery):
                 if entry:
                     dependencies.add(entry['path'])
             if responsive:
@@ -77,8 +79,9 @@ class ImageAssetCache:
 
             source_version = get_path_version(self.root / filename)
             selected, version = filename, source_version
-            for entry in (lossless, hero_entry, delivery):
-                if (entry and entry['source_version'] == source_version
+            for entry, version_needed in ((lossless, source_version),
+                                          (delivery, artwork_source_version(self.root, filename) if delivery else None)):
+                if (entry and entry['source_version'] == version_needed
                         and get_path_version(self.root / entry['path']) == entry['version']):
                     selected, version = entry['path'], entry['version']
             candidates = []

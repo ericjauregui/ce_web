@@ -25,7 +25,7 @@ class HeroRenderingE2ETests(BaseE2ETest):
         for path, selector, pseudo, cases in (
             ("/", ".hero", None, ((390, "hero_bg_mobile_compact.png", 768), (1024, "hero_bg.png", 1440))),
             ("/trade-shows", ".trade-show-page", "::before",
-             ((390, "miami-mobile-v2.webp", 768), (1280, "miami-night.webp", 1440))),
+             ((390, "miami-mobile-v2.webp", 640), (1280, "miami-night.webp", 1440))),
         ):
             for width, filename, variant in cases:
                 self.page.set_viewport_size({"width": width, "height": 844})

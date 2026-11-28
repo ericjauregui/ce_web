@@ -51,18 +51,30 @@ def responsive_image_candidates(static_root: Path, filename: str) -> list[dict]:
     return candidates
 
 
+def archived_artwork(static_root: Path, filename: str) -> dict:
+    return load_json_cached(static_root.parent / "catalog/artwork_sources.json", {}).get(filename, {})
+
+
+def artwork_source_version(static_root: Path, filename: str) -> str | None:
+    if local := get_path_version(static_root / filename):
+        return local
+    archived_hash = archived_artwork(static_root, filename).get("sha256", "")
+    return archived_hash[:16] or None
+
+
 def hero_image_path(static_root: Path, filename: str) -> str:
-    """Use the reviewed full-resolution hero; retain lossless/original fallback."""
+    """Select a verified bundled hero derivative, including archived originals."""
     manifest = load_json_cached(static_root / 'optimized/hero-manifest.json', {})
-    entry = manifest.get(filename)
-    if (entry and entry['source_version'] == get_path_version(static_root / filename)
-            and get_path_version(static_root / entry['path']) == entry['version']):
-        return entry['path']
+    entry = manifest.get(filename, {})
+    delivery = entry.get('delivery', entry)
+    if (delivery and delivery['source_version'] == artwork_source_version(static_root, filename)
+            and get_path_version(static_root / delivery['path']) == delivery['version']):
+        return delivery['path']
     return optimized_image_path(static_root, filename)
 
 
 def site_image_key(static_root: Path, filename: str) -> str | None:
-    version = get_path_version(static_root / filename)
+    version = artwork_source_version(static_root, filename)
     if version is None:
         return None
     return f"site_images/{version}/{Path(filename).name}"

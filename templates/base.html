@@ -109,7 +109,7 @@
     <div class="container-fluid position-relative px-2 px-md-3">
       <a href="{{ url_for('index') }}" class="navbar-brand brand-lockup" aria-label="{{ site_name }}">
         <img src="{{ asset_url('assets/ce_logo_shape.webp') }}" alt="{{ site_name }}" class="brand-logo"
-          loading="eager" decoding="async" fetchpriority="high" width="450" height="433" />
+          loading="eager" decoding="async"{% if request.endpoint not in ('index', 'trade_shows_page') %} fetchpriority="high"{% endif %} width="450" height="433" />
       </a>
 {% set current_q = request.args.get('q', '') %}
 <div class="nav-search nav-search-center">

@@ -1,17 +1,1 @@
-{
-  "assets/hero_bg.png": {
-    "path": "optimized/assets/hero_bg.png.webp",
-    "source_version": "4ef82725d12d0478",
-    "version": "c25ff070cc575017"
-  },
-  "assets/hero_bg_mobile_compact.png": {
-    "path": "optimized/assets/hero_bg_mobile_compact.png.webp",
-    "source_version": "7709a2074af792f0",
-    "version": "e74d6e4fb76f3967"
-  },
-  "assets/hero_bg_wide.png": {
-    "path": "optimized/assets/hero_bg_wide.png.webp",
-    "source_version": "e0645d21156a9248",
-    "version": "31bd63a84b7d8876"
-  }
-}
+{}

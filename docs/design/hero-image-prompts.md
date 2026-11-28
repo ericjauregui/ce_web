@@ -1,6 +1,6 @@
 # Responsive hero artwork
 
-Generated with the built-in GPT Images tool, using `static/assets/hero_bg.png` as the edit target. The original file is retained. Generated compositions are not pixel-identical copies of the original jewelry.
+Generated with the built-in GPT Images tool, using `static/assets/hero_bg.png` as the edit target. The source artwork is archived in private R2 and indexed in `catalog/artwork_sources.json`. Generated compositions are not pixel-identical copies of the original jewelry.
 
 ## Wide prompt
 
