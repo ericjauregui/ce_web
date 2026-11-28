@@ -61,6 +61,24 @@ def hero_image_path(static_root: Path, filename: str) -> str:
     return optimized_image_path(static_root, filename)
 
 
+def site_image_key(static_root: Path, filename: str) -> str | None:
+    version = get_path_version(static_root / filename)
+    if version is None:
+        return None
+    return f"site_images/{version}/{Path(filename).name}"
+
+
+def site_image_url(static_root: Path, filename: str, width: int) -> str | None:
+    default_origin = os.getenv("CATALOG_MEDIA_BASE_URL", "") if os.getenv("RENDER") == "true" else ""
+    origin = os.getenv("SITE_IMAGE_MEDIA_BASE_URL", default_origin).rstrip("/")
+    parsed = urlsplit(origin)
+    if not (parsed.scheme == "https" and parsed.hostname and not parsed.username
+            and not parsed.path and not parsed.query and not parsed.fragment):
+        return None
+    key = site_image_key(static_root, filename)
+    return f"{origin}/{quote(key, safe='/')}?width={width}" if key else None
+
+
 def catalog_media_url_prefix(static_root: Path, filename: str) -> str | None:
     origin = os.getenv("CATALOG_MEDIA_BASE_URL", "").rstrip("/")
     parsed = urlsplit(origin)

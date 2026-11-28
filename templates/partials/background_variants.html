@@ -1,0 +1,15 @@
+{% macro preload_background(variants) -%}
+{% for media, image in variants %}
+<link rel="preload" as="image" href="{{ image }}" media="{{ media }}" fetchpriority="high">
+{% endfor %}
+{%- endmacro %}
+
+{% macro background_styles(variants, selector, property) -%}
+<style>
+{% for media, image in variants %}
+@media {{ media|safe }} {
+  {{ selector }} { {{ property }}: url("{{ image }}"); }
+}
+{% endfor %}
+</style>
+{%- endmacro %}

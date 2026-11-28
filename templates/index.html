@@ -1,13 +1,14 @@
 {% extends "base.html" %}
+{% from "partials/background_variants.html" import preload_background, background_styles %}
+{% set hero_backgrounds = background_variants() %}
 {% block title %}California Earrings | Wholesale 14K Gold Earrings & Body Jewelry{% endblock %}
 {% block meta_description %}Wholesaler of authentic 14K gold earrings, piercing jewelry, hoops, studs, hearts, and body jewelry from California Earrings in Los Angeles. Built for boutiques, jewelry stores, and resellers.{% endblock %}
 {% block page_preloads %}
-  <link rel="preload" as="image" href="{{ hero_image_url('assets/hero_bg_mobile_compact.png') }}" media="(max-width: 575.98px)" fetchpriority="high">
-  <link rel="preload" as="image" href="{{ hero_image_url('assets/hero_bg.png') }}" media="(min-width: 576px) and (max-width: 1199.98px)" fetchpriority="high">
-  <link rel="preload" as="image" href="{{ hero_image_url('assets/hero_bg_wide.png') }}" media="(min-width: 1200px)" fetchpriority="high">
+  {{ preload_background(hero_backgrounds) }}
   <link rel="preload" as="image" href="{{ asset_url('assets/ce_logo_full.webp') }}" fetchpriority="high">
 {% endblock %}
 {% block page_css %}
+{{ background_styles(hero_backgrounds, ".hero", "--hero-bg-url") }}
 <noscript><style>img[data-catalog-src], button[data-collection-expand] { display: none; } .product-img-wrap > noscript, .home-collection-option > noscript { display: contents; }</style></noscript>
 <script src="{{ asset_url('js/catalog_images.js') }}" defer></script>
 <link href="{{ asset_url('css/styles/home_catalog.css') }}" rel="stylesheet">
@@ -19,7 +20,7 @@
 {% endblock %}
 {% block content %}
 {% set show_reels_after_results = q|default('', true)|trim != '' %}
-<header class="hero d-flex align-items-center text-center" style="--hero-bg-original: url('{{ hero_image_url('assets/hero_bg.png') }}'); --hero-bg-wide: url('{{ hero_image_url('assets/hero_bg_wide.png') }}'); --hero-bg-mobile: url('{{ hero_image_url('assets/hero_bg_mobile_compact.png') }}');">
+<header class="hero d-flex align-items-center text-center">
   <div class="container">
     <h1 class="visually-hidden">California Earrings</h1>
     <img class="hero-logo" src="{{ asset_url('assets/ce_logo_full.webp') }}" alt="California Earrings" loading="eager" decoding="sync" fetchpriority="high" width="339" height="88">

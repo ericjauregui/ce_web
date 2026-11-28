@@ -27,7 +27,7 @@ from domains.reels import refresh_website_reels
 from domains.emailing import send_order_email
 from domains.faqs import load_faqs as load_faqs_from_path
 from domains.file_cache import get_path_version, load_json_cached
-from domains.image_assets import PRODUCT_IMAGE_SIZES, catalog_media_url_prefix
+from domains.image_assets import PRODUCT_IMAGE_SIZES, catalog_media_url_prefix, site_image_url
 from domains.image_asset_cache import ImageAssetCache
 from domains.site_routes import register_site_routes
 from domains.site_analytics import install_analytics_session_cookie
@@ -134,6 +134,32 @@ def _image_srcset(candidates: tuple, static_base: str) -> str:
 def hero_image_url(filename: str) -> str:
     image = _image_selection(filename, hero=True)
     return _image_url(image.path, image.version, g.image_static_base)
+
+
+def background_variants(desktop: str = "", mobile: str = "") -> list[tuple[str, str]]:
+    fallback = asset_url
+    if desktop:
+        sizes = [
+            ("(width < 560px)", mobile or desktop, 768),
+            ("(560px <= width < 768px)", mobile or desktop, 960),
+            ("(768px <= width < 1200px)", desktop, 1200),
+            ("(1200px <= width < 1600px)", desktop, 1440),
+            ("(width >= 1600px)", desktop, 1920),
+        ]
+    else:
+        mobile = "assets/hero_bg_mobile_compact.png"
+        desktop = "assets/hero_bg_wide.png"
+        fallback = hero_image_url
+        sizes = [
+            ("(width < 420px)", mobile, 768),
+            ("(420px <= width < 576px)", mobile, 960),
+            ("(576px <= width < 900px)", "assets/hero_bg.png", 960),
+            ("(900px <= width < 1200px)", "assets/hero_bg.png", 1440),
+            ("(1200px <= width < 1600px)", desktop, 1440),
+            ("(width >= 1600px)", desktop, 1920),
+        ]
+    return [(media, site_image_url(BASE_DIR / "static", filename, width) or fallback(filename))
+            for media, filename, width in sizes]
 
 
 def catalog_media_url(filename: str, width: int) -> str | None:
@@ -269,7 +295,7 @@ def inject_site_config():
     return {
         "asset_url": asset_url,
         "optimized_image_url": optimized_image_url,
-        "hero_image_url": hero_image_url,
+        "background_variants": background_variants,
         "product_image_attributes": product_image_attributes,
         "cart_distinct_item_count": len(cart),
         "cart_item_count": cart_total_items(cart),

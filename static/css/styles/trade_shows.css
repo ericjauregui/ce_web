@@ -422,7 +422,6 @@
   }
 
   .trade-show-page::before {
-    background-image: var(--trade-show-mobile-hero, var(--trade-show-hero));
     background-position: center top;
     background-size: 100% auto;
     background-repeat: no-repeat;

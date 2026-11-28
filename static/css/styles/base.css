@@ -216,7 +216,6 @@ main {
 }
 
 .hero {
-  --hero-bg-url: var(--hero-bg-original);
   position: relative;
   isolation: isolate;
   overflow: visible;
@@ -521,14 +520,7 @@ main {
 /* Responsive artwork changes with the viewport; hero height follows its content. */
 @media (min-width: 1200px) {
   .hero {
-    --hero-bg-url: var(--hero-bg-wide);
     min-height: 0;
-  }
-}
-
-@media (max-width: 575.98px) {
-  .hero {
-    --hero-bg-url: var(--hero-bg-mobile);
   }
 }
 

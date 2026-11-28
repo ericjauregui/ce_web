@@ -3,11 +3,14 @@ const videoPath = /^website_reels\/[a-z0-9_-]+\.mp4$/i;
 const posterPath = /^website_reels\/posters\/[a-z0-9_-]+\.(?:jpg|webp)$/i;
 
 const catalogPath = /^catalog_images\/[0-9a-f]{16}\/[a-z0-9_.-]+\.(?:jpg|webp)$/i;
+const siteImagePath = /^site_images\/[0-9a-f]{16}\/[a-z0-9_.-]+\.(?:png|jpg|webp)$/i;
+const siteWidths = new Set(['768', '960', '1200', '1440', '1920']);
 const widths = new Set(['80', '160', '320', '480', '640', '960', '1200']);
 
 async function optimized(request, env, ctx, key, url) {
   const width = url.searchParams.get('width');
-  if (!widths.has(width) || url.searchParams.size !== 1) {
+  const siteImage = siteImagePath.test(key);
+  if (!(siteImage ? siteWidths : widths).has(width) || url.searchParams.size !== 1) {
     return new Response(null, { status: 400 });
   }
   const cacheKey = new Request(url.origin + url.pathname + '?width=' + width);
@@ -17,7 +20,7 @@ async function optimized(request, env, ctx, key, url) {
     if (!object) return new Response(null, { status: 404 });
     const result = await env.IMAGES.input(object.body)
       .transform({ width: Number(width), fit: 'scale-down' })
-      .output({ format: 'image/webp', quality: 85 });
+      .output({ format: 'image/webp', quality: siteImage ? 78 : 85 });
     const rendered = result.response();
     if (!rendered.ok) return rendered;
     const headers = new Headers(rendered.headers);
@@ -39,7 +42,7 @@ export default {
     const key = url.pathname.slice(1);
     const isVideo = videoPath.test(key);
     const isPoster = posterPath.test(key);
-    if (catalogPath.test(key) || (isPoster && url.searchParams.has('width'))) {
+    if (siteImagePath.test(key) || catalogPath.test(key) || (isPoster && url.searchParams.has('width'))) {
       return optimized(request, env, ctx, key, url);
     }
     if (key !== manifest && !isVideo && !isPoster) {

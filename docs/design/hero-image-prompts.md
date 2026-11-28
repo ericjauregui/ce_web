@@ -12,7 +12,7 @@ Saved as `static/assets/hero_bg_wide.png`.
 
 Edit supplied image into a portrait mobile website hero background, aspect ratio 4:5. Preserve ALL existing jewelry designs exactly: same shapes, gemstone cuts, colors, metallic detail, no added or redesigned jewelry. Recompose jewelry into a delicate border concentrated across top 18% and bottom 18%, with only tiny accents at far side edges. Leave central 65% of height and middle 85% of width quiet dark black texture for large logo, text and buttons overlay. Uniformly reduce jewelry size as needed; no stretching. Keep every jewelry piece fully inside canvas with 8% outer safe margin. Extend original black leather-like background texture and subtle gold particles seamlessly all the way to edges. Full bleed, no flat padding or frame. Same photographic black and gold styling as source. No text or logos. Primary goal preserve the jewelry detail while adapting composition to portrait mobile screen.
 
-Saved as `static/assets/hero_bg_mobile.png`.
+The original mobile crop is available in Git history as `static/assets/hero_bg_mobile.png`. The storefront uses `static/assets/hero_bg_mobile_compact.png`.
 
 ## Layout
 

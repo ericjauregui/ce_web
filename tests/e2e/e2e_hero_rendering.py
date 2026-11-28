@@ -8,6 +8,7 @@ E2E runner. No live orders or email are used.
 import hashlib
 import json
 from urllib.parse import urlsplit
+from unittest.mock import patch
 
 import app as webapp
 from tests.e2e.common import BaseE2ETest
@@ -15,6 +16,32 @@ from tests.e2e.common import BaseE2ETest
 
 class HeroRenderingE2ETests(BaseE2ETest):
     viewport = {"width": 390, "height": 844}
+
+    def test_cloudflare_background_preload_matches_rendered_crop(self):
+        origin = "https://backgrounds.test"
+        self.enterContext(patch.dict("os.environ", {"SITE_IMAGE_MEDIA_BASE_URL": origin}))
+        fixture = webapp.BASE_DIR / "static/assets/trade-shows/miami-mobile-v2.webp"
+        self.page.route(f"{origin}/site_images/**", lambda route: route.fulfill(path=fixture))
+        for path, selector, pseudo, cases in (
+            ("/", ".hero", None, ((390, "hero_bg_mobile_compact.png", 768), (1024, "hero_bg.png", 1440))),
+            ("/trade-shows", ".trade-show-page", "::before",
+             ((390, "miami-mobile-v2.webp", 768), (1280, "miami-night.webp", 1440))),
+        ):
+            for width, filename, variant in cases:
+                self.page.set_viewport_size({"width": width, "height": 844})
+                self.page.goto("about:blank")
+                with self.page.expect_response(lambda response: response.url.startswith(origin)) as response:
+                    self.goto(path)
+                selected = response.value.url
+                self.assertTrue(selected.endswith(f"/{filename}?width={variant}"), selected)
+                self.assertEqual(self.page.locator(selector).evaluate(
+                    "(element, pseudo) => getComputedStyle(element, pseudo).backgroundImage", pseudo
+                ).count(selected), 1)
+                self.assertEqual(self.page.evaluate(
+                    """origin => [...document.querySelectorAll('link[rel=preload]')]
+                      .filter(link => link.href.startsWith(origin) && matchMedia(link.media).matches).length""",
+                    origin,
+                ), 1)
 
     def test_automatic_reels_wait_for_hero_but_manual_play_is_available(self):
         pending = []

@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% from "partials/background_variants.html" import preload_background, background_styles %}
+{% set hero_backgrounds = background_variants(show.hero_image, show.mobile_hero_image|default("")) %}
 
 {% block title %}Visit California Earrings at {{ show.name }}{% endblock %}
 {% block meta_description %}Meet California Earrings at {{ show.name }} in {{ show.city }}. Explore 14K gold earrings and piercing jewelry, get booth details, and tell us you're coming.{% endblock %}
@@ -7,16 +9,12 @@
 {% block og_image_alt %}Visit California Earrings at {{ show.name }}. {{ show.dates_display }}. {{ show.venue }}, {{ show.city }}. {{ show.booth }}.{% endblock %}
 
 {% block page_preloads %}
-{% if show.mobile_hero_image and show.mobile_hero_image != show.hero_image %}
-<link rel="preload" as="image" href="{{ asset_url(show.hero_image) }}" media="(min-width: 768px)" fetchpriority="high">
-<link rel="preload" as="image" href="{{ asset_url(show.mobile_hero_image) }}" media="(max-width: 767.98px)" fetchpriority="high">
-{% else %}
-<link rel="preload" as="image" href="{{ asset_url(show.hero_image) }}" fetchpriority="high">
-{% endif %}
+{{ preload_background(hero_backgrounds) }}
 <link rel="preload" as="image" href="{{ asset_url(show.logo_asset) }}">
 {% endblock %}
 
 {% block page_css %}
+{{ background_styles(hero_backgrounds, ".trade-show-page", "--trade-show-hero") }}
 <link href="{{ asset_url('css/styles/inline_reels.css') }}" rel="stylesheet">
 <link href="{{ asset_url('css/styles/home_reels.css') }}" rel="stylesheet">
 <link href="{{ asset_url('css/styles/trade_shows.css') }}" rel="stylesheet">
@@ -52,7 +50,7 @@
 {% endblock %}
 
 {% block content %}
-<div class="trade-show-page" style="--trade-show-hero: url('{{ asset_url(show.hero_image) }}'); --trade-show-mobile-hero: url('{{ asset_url(show.mobile_hero_image|default(show.hero_image, true)) }}');">
+<div class="trade-show-page">
   <section class="trade-show-hero">
     <div class="container-xl trade-show-hero__inner">
       <div class="trade-show-hero__copy">
