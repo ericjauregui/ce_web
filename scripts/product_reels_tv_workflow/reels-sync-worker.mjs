@@ -2,6 +2,11 @@ import { DurableObject } from "cloudflare:workers";
 
 const resumeScheduledSyncAt = Date.parse("2027-01-01T11:00:00Z");
 
+const earlySyncCron = "*/5 * * * *";
+const earlySyncStartsAt = Date.parse("2026-11-28T02:50:00Z");
+const earlySyncEndsAt = Date.parse("2026-11-28T05:00:00Z");
+const earlySyncName = "pre-january-2027-hour-retry";
+
 const containerInactivityMs = 70 * 60 * 1000;
 
 export class ReelSync extends DurableObject {
@@ -19,6 +24,15 @@ export class ReelSync extends DurableObject {
       this.currentRun = undefined;
     });
     return this.currentRun;
+  }
+
+  async runEarly(scheduledTime) {
+    const sql = this.ctx.storage.sql;
+    sql.exec("CREATE TABLE IF NOT EXISTS early_sync_claim (id INTEGER PRIMARY KEY)");
+    const claim = sql.exec("INSERT OR IGNORE INTO early_sync_claim VALUES (1) RETURNING id");
+    if (claim.toArray().length === 0) return;
+    console.log("Claimed one-time production reel sync retry", new Date(scheduledTime).toISOString());
+    await this.run(scheduledTime, false);
   }
 
   async runOnce(scheduledTime, checkOnly) {
@@ -59,6 +73,13 @@ export class ReelSync extends DurableObject {
 
 export default {
   async scheduled(controller, env) {
+    if (controller.cron === earlySyncCron) {
+      if (controller.scheduledTime >= earlySyncStartsAt && controller.scheduledTime < earlySyncEndsAt
+          && Date.now() < earlySyncEndsAt) {
+        await env.REEL_SYNC.getByName(earlySyncName).runEarly(controller.scheduledTime);
+      }
+      return;
+    }
     if (controller.cron !== "0 11 1 * *") {
       await env.REEL_SYNC.getByName("read-only-check").run(controller.scheduledTime, true);
       return;
