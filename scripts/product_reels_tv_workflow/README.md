@@ -250,8 +250,9 @@ its job container. It runs at 11:00 UTC on the first day of each month.
 The separate `ce-media` Worker continues to serve public media.
 
 The container uses the pinned yt-dlp dependency with the existing request
-pacing and FFmpeg validation. It allows 10 minutes for acquisition and
-3.5 minutes for manifest publication. A failed or incomplete import
+pacing and FFmpeg validation. Production allows 60 minutes for acquisition and
+3.5 minutes for manifest publication. The scheduled Worker starts the container,
+which can finish after the cron invocation returns. A failed or incomplete import
 (including a missing source format or an exhausted download budget) leaves
 the public manifest in place. Each completed attempt writes a private audit
 under `website_reels/audits/` and surfaces failures in Worker observability.

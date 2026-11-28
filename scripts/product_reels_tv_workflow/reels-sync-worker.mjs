@@ -2,8 +2,17 @@ import { DurableObject } from "cloudflare:workers";
 
 const resumeScheduledSyncAt = Date.parse("2027-01-01T11:00:00Z");
 
+const containerInactivityMs = 70 * 60 * 1000;
+
 export class ReelSync extends DurableObject {
   currentRun;
+
+  constructor(ctx, env) {
+    super(ctx, env);
+    if (ctx.container?.running) {
+      void ctx.blockConcurrencyWhile(() => ctx.container.setInactivityTimeout(containerInactivityMs));
+    }
+  }
 
   run(scheduledTime, checkOnly) {
     this.currentRun ??= this.runOnce(scheduledTime, checkOnly).finally(() => {
@@ -36,8 +45,15 @@ export class ReelSync extends DurableObject {
           REELS_SYNC_CHECK_ONLY: checkOnly ? "1" : "0",
         },
       });
+      await container.setInactivityTimeout(containerInactivityMs);
     }
-    await container.monitor();
+    if (checkOnly) {
+      await container.monitor();
+      return;
+    }
+    this.ctx.waitUntil(container.monitor().catch((error) => {
+      console.error("Reel sync container failed", error);
+    }));
   }
 }
 

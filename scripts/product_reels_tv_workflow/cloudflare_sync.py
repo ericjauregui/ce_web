@@ -84,7 +84,7 @@ def main():
             import_args = ['--backfill', '--downloads', '80', '--report', str(report_path)]
             if check_only:
                 import_args.append('--dry-run')
-            run_step('sync_tiktok.py', 600, *import_args)
+            run_step('sync_tiktok.py', 600 if check_only else 60 * 60, *import_args)
             report = json.loads(report_path.read_text())
             if check_only:
                 run_step('publish_manifest.py', 210, '--check-only')
