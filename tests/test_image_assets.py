@@ -17,7 +17,7 @@ STATIC = ROOT / "static"
 
 
 class OptimizedImageTests(unittest.TestCase):
-    def test_responsive_manifest_covers_every_product_with_proportional_current_images(self) -> None:
+    def test_responsive_manifest_covers_catalog_and_verifies_shipped_images(self) -> None:
         manifest = json.loads((STATIC / "optimized/responsive-manifest.json").read_text())
         products = json.loads((ROOT / "catalog/products.json").read_text())
         expected = {f"product_images/{p['image']}" for p in products}
@@ -29,17 +29,21 @@ class OptimizedImageTests(unittest.TestCase):
         for filename, entry in manifest.items():
             with self.subTest(image=filename):
                 source = STATIC / filename
-                self.assertEqual(entry["source_version"], sha256(source.read_bytes()).hexdigest()[:16])
+                self.assertRegex(entry["source_version"], r"^[a-f0-9]{16}$")
                 widths = [candidate["width"] for candidate in entry["candidates"]]
                 self.assertEqual(widths, sorted(set(widths)))
                 self.assertTrue(widths)
+                for candidate in entry["candidates"]:
+                    self.assertLess(candidate["width"], entry["width"])
+                    self.assertLessEqual(abs(candidate["height"] - entry["height"] * candidate["width"] / entry["width"]), 0.5)
+                if filename.startswith("product_images/"):
+                    continue  # The product manifest now supplies CDN metadata.
+                self.assertEqual(entry["source_version"], sha256(source.read_bytes()).hexdigest()[:16])
                 with Image.open(source) as original:
                     for candidate in entry["candidates"]:
                         target = STATIC / candidate["path"]
                         self.assertEqual(candidate["version"], sha256(target.read_bytes()).hexdigest()[:16])
                         self.assertLess(target.stat().st_size, source.stat().st_size)
-                        self.assertLess(candidate["width"], entry["width"])
-                        self.assertLessEqual(abs(candidate["height"] - entry["height"] * candidate["width"] / entry["width"]), 0.5)
                         with Image.open(target) as resized:
                             self.assertEqual(resized.size, (candidate["width"], candidate["height"]))
                             self.assertEqual(resized.info.get("icc_profile"), original.info.get("icc_profile"))

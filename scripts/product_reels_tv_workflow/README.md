@@ -252,10 +252,15 @@ The separate `ce-media` Worker continues to serve public media.
 The container uses the pinned yt-dlp dependency with the existing request
 pacing and FFmpeg validation. Production allows 60 minutes for acquisition and
 3.5 minutes for manifest publication. The scheduled Worker starts the container,
-which can finish after the cron invocation returns. A failed or incomplete import
-(including a missing source format or an exhausted download budget) leaves
-the public manifest in place. Each completed attempt writes a private audit
-under `website_reels/audits/` and surfaces failures in Worker observability.
+which can finish after the cron invocation returns. The first successful run
+scans the full profile to establish a checkpoint. Later runs start with the
+first 30 entries and expand the window until they find three descending post
+IDs in the previous published checkpoint, beyond the first few entries where
+pinned posts may appear. They fall back to a full scan if overlap is missing.
+A post with a confirmed missing video format is recorded and skipped. Request
+failures and incomplete scans or imports leave the public manifest in place.
+Each run reaching audit finalization writes a private audit under
+`website_reels/audits/`. Only a verified publication advances the checkpoint.
 
 Cloudflare Containers requires Workers Paid. Cloudflare Workers Builds can
 build the image from Git without local Docker. Connect the repository to the

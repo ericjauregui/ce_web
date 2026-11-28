@@ -11,7 +11,8 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from sync_tiktok import HERE, r2_config, upload
+from r2_inventory import list_keys, read_json
+from sync_tiktok import HERE, RECENT_SCAN_SIZE, r2_config, upload
 
 
 def send_failure_alert(error):
@@ -57,18 +58,29 @@ def run_step(script, timeout, *args):
 def import_complete(report, *, check_only=False):
     accepted = {
         'already_present', 'imported', 'outside_365_days',
-        'outside_365_days_profile_date', 'previously_verified_outside_365_days',
+        'outside_365_days_profile_date', 'previously_verified_outside_365_days', 'no_video_format',
     }
     ids = report.get('enumerated_ids', [])
     results = report.get('results', [])
     return (
         report.get('status') == 'complete'
-        and report.get('full_profile_scan') is True
+        and report.get('coverage_verified') is True
+        and (report.get('full_profile_scan') is True or len(report.get('checkpoint_overlap', [])) == 3)
         and report.get('dry_run') is check_only
         and bool(ids)
         and sorted(ids) == sorted(row['id'] for row in results if row['status'] in accepted)
         and len(ids) == len(results)
     )
+
+
+def recent_scan_args(config, checkpoint_path):
+    for key in sorted(list_keys(config, 'website_reels/audits/'), reverse=True):
+        report = read_json(config, key)
+        anchors = report.get('checkpoint_ids', [])
+        if report.get('publication') == 'published' and import_complete(report) and len(anchors) >= 3:
+            checkpoint_path.write_text(json.dumps(anchors))
+            return ['--recent-from', str(checkpoint_path)]
+    return ['--backfill']
 
 
 def main():
@@ -81,7 +93,8 @@ def main():
         report = {'status': 'failed'}
         stage = 'import'
         try:
-            import_args = ['--backfill', '--downloads', '80', '--report', str(report_path)]
+            import_args = recent_scan_args(config, Path(directory) / 'checkpoint.json')
+            import_args += ['--downloads', '80', '--report', str(report_path)]
             if check_only:
                 import_args.append('--dry-run')
             run_step('sync_tiktok.py', 600 if check_only else 60 * 60, *import_args)
@@ -97,6 +110,7 @@ def main():
             stage = 'publish'
             run_step('publish_manifest.py', 210)
             report['publication'] = 'published'
+            report['checkpoint_ids'] = sorted(report['enumerated_ids'], reverse=True)[:RECENT_SCAN_SIZE]
         except Exception as exc:
             if stage == 'import' and report_path.exists():
                 report = json.loads(report_path.read_text())

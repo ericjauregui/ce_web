@@ -292,16 +292,15 @@ class CommerceE2ETests(BaseE2ETest):
         self.assertEqual(changed.status, 409)
 
     def test_large_order_email_is_compact_and_keeps_codes_on_one_line(self) -> None:
-        image_root = webapp.BASE_DIR / "static" / "product_images"
-        products = [product for product in webapp.load_products()
-                    if (image_root / product["image"]).is_file()]
-        longest = max(products, key=lambda product: len(product["code"]))
-        # Stress the old full-resolution embedding with the largest catalog photos.
-        products = [longest, *sorted(
-            (product for product in products if product["code"] != longest["code"]),
-            key=lambda product: (image_root / product["image"]).stat().st_size,
-            reverse=True,
-        )[:66]]
+        catalog = webapp.load_products()
+        longest = max(catalog, key=lambda product: len(product["code"]))
+        products = [longest, *(product for product in catalog if product["code"] != longest["code"])][:67]
+        # Keep full-size image input and thumbnail encoding real, using local synthetic pixels.
+        source = io.BytesIO()
+        Image.effect_noise((800, 800), 65).convert("RGB").save(source, format="JPEG", quality=95)
+        source_bytes = source.getvalue()
+        with_images = {product["image"]: source_bytes for product in products}
+        self.enterContext(patch.object(emailing, "catalog_thumbnail_sources", return_value=with_images))
         self.assertEqual(len(products), 67)
         for index, product in enumerate(products):
             self._add_item(product["code"], 999 if index == 0 else 1)
@@ -335,7 +334,7 @@ class CommerceE2ETests(BaseE2ETest):
         (artifacts / "intercepted-email.eml").write_bytes(mime)
         (artifacts / "email-size.json").write_text(json.dumps({
             "item_count": len(products), "mime_bytes": len(mime),
-            "original_product_image_bytes": sum((image_root / p["image"]).stat().st_size for p in products),
+            "original_product_image_bytes": sum(len(data) for data in with_images.values()),
             "inline_product_image_bytes": sum(len(part.get_payload(decode=True)) for part in product_parts),
             "pdf_bytes": sum(len(part.get_payload(decode=True)) for part in message.iter_attachments()
                              if part.get_content_type() == "application/pdf"),

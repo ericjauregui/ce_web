@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.error import URLError
 from urllib.request import urlopen
 
+from flask import send_file
 from werkzeug.serving import make_server
 
 os.environ.setdefault("SECRET_KEY", "test-secret-key")
@@ -21,11 +22,41 @@ _ARTIFACT_ROOT_PREPARED = False
 _SHARED_RUNTIME = None
 
 import app as webapp
+from domains import homepage, site_routes
 from domains.location_options import (
 	CHECKOUT_COUNTRY_LABELS_BY_KEY,
 	CHECKOUT_COUNTRY_OPTIONS,
 	CHECKOUT_SUBDIVISION_OPTIONS_BY_COUNTRY_KEY,
 )
+
+
+def _install_media_fixtures() -> None:
+    static = webapp.BASE_DIR / "static"
+    fixture_video = static / "assets/trade-shows/owner-welcome.mp4"
+    fixture_image = static / "assets/trade-shows/owner-poster.jpg"
+    images = {f"product_images/{product['image']}" for product in webapp.load_products()}
+    reels = [
+        {"filename": f"fixture-{number}.mp4", "url": f"/static/reels/fixture-{number}.mp4",
+         "poster_url": f"/static/reels/posters/fixture-{number}.jpg?width=480"}
+        for number in range(15)
+    ]
+    files = {name: fixture_image for name in images}
+    files.update({reel["url"].removeprefix("/static/"): fixture_video for reel in reels})
+    files.update({reel["poster_url"].split("?")[0].removeprefix("/static/"): fixture_image for reel in reels})
+
+    def load_reels(_directory):
+        return reels
+
+    homepage.load_website_reels = site_routes.load_website_reels = load_reels
+    serve_static = webapp.app.send_static_file
+
+    def serve_fixture(filename):
+        if filename in files:
+            return send_file(files[filename], conditional=True)
+        return serve_static(filename)
+
+    webapp.app.view_functions["static"] = serve_fixture
+
 
 
 def _find_free_port() -> int:
@@ -164,6 +195,7 @@ class BaseE2ETest(unittest.TestCase):
 
 		_prepare_artifact_root()
 		webapp.app.config.update(TESTING=True)
+		_install_media_fixtures()
 		cls.valid_code = webapp.load_products()[0]["code"]
 		cls.us_country_label = CHECKOUT_COUNTRY_LABELS_BY_KEY["us"]
 		cls.country_without_subdivisions_key, cls.country_without_subdivisions_label = next(

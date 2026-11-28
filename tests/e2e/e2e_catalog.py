@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
+from unittest.mock import patch
 
-from tests.e2e.common import BaseE2ETest
+from tests.e2e.common import BaseE2ETest, webapp
 
 
 class CatalogJourneyE2ETests(BaseE2ETest):
@@ -61,6 +62,10 @@ class CatalogJourneyE2ETests(BaseE2ETest):
         self.assertGreater(self.page.locator(".catalog-collection-section").count(), 1)
 
     def test_product_detail_and_order_flow_keep_real_product_image(self) -> None:
+        origin = "https://catalog-media.test"
+        self.enterContext(patch.dict("os.environ", {"CATALOG_MEDIA_BASE_URL": origin}))
+        photo = webapp.BASE_DIR / "static/assets/trade-shows/owner-poster.jpg"
+        self.page.route(f"{origin}/catalog_images/**", lambda route: route.fulfill(path=photo))
         self.goto("/")
         images = self.page.locator("img.product-img")
         self.assertGreater(images.count(), 0)
@@ -76,7 +81,10 @@ class CatalogJourneyE2ETests(BaseE2ETest):
             "() => { const image = document.querySelector('.product-card img.product-img'); return image?.complete && image.naturalWidth > 0; }"
         )
         self.assertTrue(thumbnail.get_attribute("alt"))
-        self.assertIn("/optimized/responsive/", thumbnail.evaluate("image => image.currentSrc"))
+        thumbnail_url = urlparse(thumbnail.evaluate("image => image.currentSrc"))
+        self.assertEqual(thumbnail_url.netloc, "catalog-media.test")
+        self.assertRegex(thumbnail_url.path, r"^/catalog_images/[a-f0-9]+/101SB[.]jpg$")
+        self.assertIn(parse_qs(thumbnail_url.query)["width"][0], {"160", "320", "480", "640", "960"})
 
         card.locator(".product-detail-link").click()
         self.page.wait_for_url("**/product/101SB")
@@ -85,8 +93,10 @@ class CatalogJourneyE2ETests(BaseE2ETest):
             "() => { const image = document.querySelector('.product-detail-image'); return image?.complete && image.naturalWidth > 0; }"
         )
         detail_image = self.page.locator(".product-detail-image")
-        self.assertIn("/static/product_images/101SB.jpg", detail_image.get_attribute("src"))
-        self.assertIsNone(detail_image.get_attribute("srcset"))
+        detail_url = urlparse(detail_image.get_attribute("src"))
+        self.assertEqual(detail_url.netloc, "catalog-media.test")
+        self.assertEqual(detail_url.path, thumbnail_url.path)
+        self.assertIn("320w", detail_image.get_attribute("srcset"))
         schema_types = self.page.locator('script[type="application/ld+json"]').evaluate_all(
             "scripts => scripts.map(script => JSON.parse(script.textContent)['@type'])"
         )

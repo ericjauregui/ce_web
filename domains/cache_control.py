@@ -55,7 +55,8 @@ def install_cache_control(app: Flask) -> None:
             or request.endpoint in PUBLIC_ENDPOINT_POLICIES
         ):
             return
-        session.permanent = True
+        if not session.permanent:
+            session.permanent = True
 
     @app.after_request
     def apply_cache_policy(response: Response) -> Response:

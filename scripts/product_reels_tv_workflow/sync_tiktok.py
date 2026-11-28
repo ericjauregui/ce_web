@@ -18,6 +18,7 @@ from dotenv import load_dotenv
 HERE = Path(__file__).resolve().parent
 PROFILE = 'https://www.tiktok.com/@californiaearrings'
 R2 = 'https://dc50378b9381cea2a0022687c7e3e45a.r2.cloudflarestorage.com/ce-assets'
+RECENT_SCAN_SIZE = 30
 
 
 def execute(command, **kwargs):
@@ -70,17 +71,65 @@ def write_report(path, audit):
             staged.unlink(missing_ok=True)
 
 
+def scan_profile(ytdlp, start, end, timeout, audit=None):
+    window = ['--playlist-end', str(end)] if end is not None else []
+    command = ytdlp + ['--flat-playlist', '--lazy-playlist',
+                       '--playlist-start', str(start), *window,
+                       '--print', '%(id)s %(timestamp)s', PROFILE]
+    failure = None
+    try:
+        output = execute(command, stdout=subprocess.PIPE, timeout=timeout).stdout
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as exc:
+        failure = exc
+        output = exc.stdout or ''
+        if isinstance(output, bytes):
+            output = output.decode(errors='replace')
+    ids = {}
+    for line in output.splitlines():
+        fields = line.split()
+        if len(fields) != 2 or not re.fullmatch(r'[0-9]{15,25}', fields[0]):
+            raise RuntimeError('TikTok returned an invalid listing entry')
+        post_id, timestamp = fields
+        ids[post_id] = int(timestamp) if timestamp.isascii() and timestamp.isdecimal() else None
+    timestamps = {post_id: date for post_id, date in ids.items() if date is not None}
+    if audit is not None:
+        audit['enumerated_ids'] = list(ids)
+        audit['profile_timestamps'] = timestamps
+    if failure is not None:
+        raise failure
+    if not ids:
+        raise RuntimeError('TikTok returned an empty listing')
+    return list(ids), timestamps
+
+
+def scan_recent(ytdlp, anchors, audit):
+    for size in (RECENT_SCAN_SIZE, RECENT_SCAN_SIZE * 2, RECENT_SCAN_SIZE * 4):
+        ids, timestamps = scan_profile(ytdlp, 1, size, 300, audit)
+        # Ignore overlap inside the first few entries, where pinned posts may appear.
+        for end in range(10, len(ids) + 1):
+            overlap = ids[end - 3:end]
+            if all(post_id in anchors for post_id in overlap) and overlap == sorted(overlap, reverse=True):
+                return ids, timestamps, overlap
+        if len(ids) < size:
+            break
+    return (*scan_profile(ytdlp, 1, None, 900, audit), [])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--scan', type=int, default=10, metavar='COUNT')
     parser.add_argument('--downloads', type=int, default=2, metavar='COUNT')
-    parser.add_argument('--backfill', action='store_true', help='Enumerate the full public profile')
+    scan_mode = parser.add_mutually_exclusive_group()
+    scan_mode.add_argument('--backfill', action='store_true', help='Enumerate the full public profile')
+    scan_mode.add_argument('--recent-from', type=Path, help='Scan to overlap with a previously published checkpoint')
     parser.add_argument('--start', type=int, default=1, help='First profile entry to inspect')
     parser.add_argument('--dry-run', action='store_true', help='List candidates without downloading or writing')
     parser.add_argument('--resume-from-report', type=Path,
                         help='Reuse the post IDs recorded by an earlier scan')
     parser.add_argument('--report', type=Path, help='Write a JSON run report')
     args = parser.parse_args()
+    if args.recent_from and (args.start != 1 or args.resume_from_report):
+        parser.error('--recent-from requires a scan starting at the top of the profile')
     audit = {'dry_run': args.dry_run, 'full_profile_scan': args.backfill and args.start == 1 and args.resume_from_report is None,
              'protected_count': 0, 'enumerated_ids': [], 'results': [], 'bytes_uploaded': 0,
              'coverage_verified': False, 'status': 'failed'}
@@ -127,42 +176,26 @@ def sync(args, audit, parser):
         ids = list(dict.fromkeys(previous['enumerated_ids']))
         timestamps = previous.get('profile_timestamps', {})
         unavailable = {row['id'] for row in previous['results'] if row['status'] == 'no_video_format'}
+    elif args.recent_from:
+        anchors = set(json.loads(args.recent_from.read_text()))
+        if len(anchors) < 3 or any(not re.fullmatch(r'[0-9]{15,25}', item) for item in anchors):
+            raise RuntimeError('Invalid recent scan checkpoint')
+        ids, timestamps, overlap = scan_recent(ytdlp, anchors, audit)
+        audit['checkpoint_overlap'] = overlap
+        audit['full_profile_scan'] = not overlap
     else:
-        window = [] if args.backfill else ['--playlist-end', str(args.start + args.scan - 1)]
-        scan_command = ytdlp + ['--flat-playlist', '--lazy-playlist',
-                                '--playlist-start', str(args.start), *window,
-                                '--print', '%(id)s %(timestamp)s', PROFILE]
-        scan_error = None
-        try:
-            output = execute(scan_command, stdout=subprocess.PIPE,
-                             timeout=900 if args.backfill else 300).stdout
-        except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as exc:
-            scan_error = exc
-            output = exc.stdout or ''
-            if isinstance(output, bytes):
-                output = output.decode(errors='replace')
-        ids = []
-        for line in output.splitlines():
-            fields = line.split()
-            if len(fields) != 2 or not re.fullmatch(r'[0-9]{15,25}', fields[0]):
-                continue
-            post_id, timestamp = fields
-            if post_id not in ids:
-                ids.append(post_id)
-            if timestamp.isascii() and timestamp.isdecimal():
-                timestamps[post_id] = int(timestamp)
-        audit['enumerated_ids'] = ids
-        audit['profile_timestamps'] = timestamps
-        print(f'TikTok returned {len(ids)} unique post IDs.', flush=True)
-        if scan_error:
-            raise scan_error
+        end = None if args.backfill else args.start + args.scan - 1
+        ids, timestamps = scan_profile(ytdlp, args.start, end, 900 if args.backfill else 300, audit)
+    audit['coverage_verified'] = audit['full_profile_scan'] or bool(audit.get('checkpoint_overlap'))
+    print(f'TikTok returned {len(ids)} unique post IDs.', flush=True)
     if not ids or any(not re.fullmatch(r'[0-9]{15,25}', item) for item in ids):
         raise RuntimeError('TikTok returned an empty or invalid listing')
     audit['enumerated_ids'] = ids
     audit['profile_timestamps'] = timestamps
     cutoff = (datetime.now(timezone.utc) - timedelta(days=365)).timestamp()
     attempts = 0
-    for video_id in ids:
+    acquisition_ids = sorted(ids, reverse=True) if args.recent_from else ids
+    for video_id in acquisition_ids:
         write_report(args.report, audit)
         video_key = f'website_reels/{video_id}.mp4'
         if video_key in existing:
@@ -205,7 +238,9 @@ def sync(args, audit, parser):
                     raise
                 error = next((line for line in reversed(detail.splitlines())
                               if line.startswith('ERROR:')), f'yt-dlp exited with {exc.returncode}')
-                audit['results'].append({'id': video_id, 'status': 'tiktok_request_failed',
+                no_format = error == f'ERROR: [TikTok] {video_id}: No video formats found!'
+                audit['results'].append({'id': video_id,
+                                         'status': 'no_video_format' if no_format else 'tiktok_request_failed',
                                          'error': error})
                 print(f'Skipping {video_id} for this run: {error}', flush=True)
                 continue
@@ -220,6 +255,8 @@ def sync(args, audit, parser):
                 upload(config, checkpoint_key, checkpoint, 'application/json')
                 audit['results'].append({'id': video_id, 'status': 'outside_365_days'})
                 continue
+            if any(scratch.glob('source.*.part')):
+                raise RuntimeError(f'Incomplete media download for {video_id}')
             sources = [path for path in scratch.glob('source.*')
                        if path.suffix not in ('.json', '.part')]
             if len(sources) > 1:
