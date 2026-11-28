@@ -1,7 +1,6 @@
 (() => {
   // Native lazy loading can fetch several screens ahead, competing with the hero.
   // Keep the complete catalog and full-quality candidates; bound the look-ahead.
-  const images = document.querySelectorAll('img[data-catalog-src]');
   function load(image) {
     if (!image.dataset.catalogSrc) return;
     if (image.dataset.catalogSrcset) {
@@ -38,11 +37,16 @@
     hero.onerror = allowHeroPaint;
     hero.src = preload.href; // Reuses the existing preload, including in-flight requests.
   });
+  let observer;
+  function watch(images) {
+    images.forEach(image => observer ? observer.observe(image) : load(image));
+  }
+  document.addEventListener('ce:catalog-cards-added', event => watch(event.detail));
+  document.addEventListener('ce:content-replaced', () => watch(document.querySelectorAll('img[data-catalog-src]')));
   if (!('IntersectionObserver' in window)) {
-    images.forEach(load);
+    watch(document.querySelectorAll('img[data-catalog-src]'));
     return;
   }
-  let observer;
   function observe(margin) {
     if (observer) observer.disconnect();
     observer = new IntersectionObserver(entries => {
@@ -52,9 +56,7 @@
         observer.unobserve(target);
       });
     }, { rootMargin: margin });
-    images.forEach(image => {
-      if (image.dataset.catalogSrc) observer.observe(image);
-    });
+    watch(document.querySelectorAll('img[data-catalog-src]'));
   }
   // Visible images always load, including early scrolling and direct category links.
   observe('0px');
@@ -71,7 +73,7 @@
     const link = event.target.closest('a[href]');
     if (!link) return;
     const url = new URL(link.href, location.href);
-    if (url.origin !== location.origin || url.pathname !== location.pathname || !url.hash) return;
+    if (url.origin !== location.origin || url.pathname !== location.pathname || url.search !== location.search || !url.hash) return;
     let target;
     try { target = document.getElementById(decodeURIComponent(url.hash.slice(1))); }
     catch (_) { return; }

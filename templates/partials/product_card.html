@@ -18,8 +18,10 @@
         {% if key == 'srcset' %}data-catalog-srcset="{{ value }}"{% else %}{{ key }}="{{ value }}"{% endif %}
         {% endfor %}
         alt="{{ p.name }}" loading="lazy" decoding="async" fetchpriority="low">
+      {% if include_product_noscript|default(true) %}
       <noscript><img class="card-img-top product-img" src="{{ optimized_image_url(image_path) }}"
         {{ image_attributes|xmlattr }} alt="{{ p.name }}" loading="lazy" decoding="async"></noscript>
+      {% endif %}
     </div>
     <div class="card-body text-center d-flex flex-column">
       <a class="small code-badge product-detail-link" href="{{ detail_url }}"

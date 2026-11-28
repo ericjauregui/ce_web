@@ -7,7 +7,12 @@
 {% block og_image_alt %}Visit California Earrings at {{ show.name }}. {{ show.dates_display }}. {{ show.venue }}, {{ show.city }}. {{ show.booth }}.{% endblock %}
 
 {% block page_preloads %}
+{% if show.mobile_hero_image and show.mobile_hero_image != show.hero_image %}
+<link rel="preload" as="image" href="{{ asset_url(show.hero_image) }}" media="(min-width: 768px)" fetchpriority="high">
+<link rel="preload" as="image" href="{{ asset_url(show.mobile_hero_image) }}" media="(max-width: 767.98px)" fetchpriority="high">
+{% else %}
 <link rel="preload" as="image" href="{{ asset_url(show.hero_image) }}" fetchpriority="high">
+{% endif %}
 <link rel="preload" as="image" href="{{ asset_url(show.logo_asset) }}">
 {% endblock %}
 

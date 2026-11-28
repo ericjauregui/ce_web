@@ -23,10 +23,11 @@ from domains.cart_routes import register_cart_routes
 from domains.cache_control import PUBLIC_ENDPOINT_POLICIES, install_cache_control
 from domains.connect import load_connect_event as load_connect_event_from_path
 from domains.rate_limiting import install_rate_limiting
+from domains.reels import refresh_website_reels
 from domains.emailing import send_order_email
 from domains.faqs import load_faqs as load_faqs_from_path
 from domains.file_cache import get_path_version, load_json_cached
-from domains.image_assets import PRODUCT_IMAGE_SIZES, catalog_media_url as resolve_catalog_media_url
+from domains.image_assets import PRODUCT_IMAGE_SIZES, catalog_media_url_prefix
 from domains.image_asset_cache import ImageAssetCache
 from domains.site_routes import register_site_routes
 from domains.site_analytics import install_analytics_session_cookie
@@ -136,7 +137,12 @@ def hero_image_url(filename: str) -> str:
 
 
 def catalog_media_url(filename: str, width: int) -> str | None:
-    return resolve_catalog_media_url(BASE_DIR / "static", filename, width)
+    if "catalog_media_prefixes" not in g:
+        g.catalog_media_prefixes = {}
+    if filename not in g.catalog_media_prefixes:
+        g.catalog_media_prefixes[filename] = catalog_media_url_prefix(BASE_DIR / "static", filename)
+    prefix = g.catalog_media_prefixes[filename]
+    return f"{prefix}{width}" if prefix else None
 
 
 def optimized_image_url(filename: str, width: int = 320) -> str:
@@ -146,10 +152,22 @@ def optimized_image_url(filename: str, width: int = 320) -> str:
     return _image_url(image.path, image.version, g.image_static_base)
 
 
-def product_image_attributes(filename: str, usage: str = "catalog") -> dict[str, str]:
-    if catalog_media_url(filename, 320):
-        metadata = load_json_cached(BASE_DIR / "static/optimized/responsive-manifest.json", {}).get(filename, {})
+def product_image_attributes(filename: str, usage: str = "catalog") -> dict[str, str | int]:
+    prefix_url = catalog_media_url(filename, 320)
+    attributes: dict[str, str | int] = {}
+    if prefix_url or usage == "detail":
+        if "catalog_responsive_manifest" not in g:
+            g.catalog_responsive_manifest = load_json_cached(BASE_DIR / "static/optimized/responsive-manifest.json", {})
+        metadata = g.catalog_responsive_manifest.get(filename, {})
         original_width = metadata.get("width", 0)
+        original_height = metadata.get("height", 0)
+        if usage == "detail" and original_width and original_height:
+            version = (get_path_version(BASE_DIR / "static" / filename)
+                       or metadata.get("source_version"))
+            if version == metadata.get("source_version"):
+                attributes.update(width=original_width, height=original_height)
+
+    if prefix_url:
         widths = {
             "cart": (80, 160),
             "collection": (80, 160),
@@ -157,16 +175,16 @@ def product_image_attributes(filename: str, usage: str = "catalog") -> dict[str,
             "trade": (160, 320, 480, 640, 960),
             "detail": (320, 480, 640, 960, 1200),
         }[usage]
-        variants = [f"{catalog_media_url(filename, width)} {width}w"
-                    for width in widths if width <= original_width]
+        prefix = g.catalog_media_prefixes[filename]
+        variants = [f"{prefix}{width} {width}w" for width in widths if width <= original_width]
         if variants:
-            return {"srcset": ", ".join(variants), "sizes": PRODUCT_IMAGE_SIZES[usage]}
-        return {}
-    image = _image_selection(filename)
-    if not image.candidates:
-        return {}
-    return {"srcset": _image_srcset(image.candidates, g.image_static_base),
-            "sizes": PRODUCT_IMAGE_SIZES[usage]}
+            attributes.update(srcset=", ".join(variants), sizes=PRODUCT_IMAGE_SIZES[usage])
+    else:
+        image = _image_selection(filename)
+        if image.candidates:
+            attributes.update(srcset=_image_srcset(image.candidates, g.image_static_base),
+                              sizes=PRODUCT_IMAGE_SIZES[usage])
+    return attributes
 
 
 def load_social() -> dict[str, Any]:
@@ -290,6 +308,8 @@ register_cart_routes(
 )
 
 install_rate_limiting(app)
+if os.getenv("RENDER", "").strip().lower() == "true":
+    refresh_website_reels()
 warm_runtime_caches()
 
 

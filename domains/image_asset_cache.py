@@ -66,7 +66,8 @@ class ImageAssetCache:
             lossless = snapshot.lossless.get(filename)
             responsive = snapshot.responsive.get(filename)
             hero_entry = snapshot.heroes.get(filename) if hero else None
-            for entry in (lossless, hero_entry):
+            delivery = hero_entry.get('delivery') if hero_entry else None
+            for entry in (lossless, hero_entry, delivery):
                 if entry:
                     dependencies.add(entry['path'])
             if responsive:
@@ -76,7 +77,7 @@ class ImageAssetCache:
 
             source_version = get_path_version(self.root / filename)
             selected, version = filename, source_version
-            for entry in (lossless, hero_entry):
+            for entry in (lossless, hero_entry, delivery):
                 if (entry and entry['source_version'] == source_version
                         and get_path_version(self.root / entry['path']) == entry['version']):
                     selected, version = entry['path'], entry['version']

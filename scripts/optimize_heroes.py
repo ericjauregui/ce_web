@@ -1,8 +1,9 @@
-"""Build quality-first full-resolution hero WebPs with cwebp (libwebp).
+"""Build full-resolution fallbacks and smaller hero WebPs.
 
 Run: uv run python -m scripts.optimize_heroes
-No resizing, cropping, composition edits, or changes to responsive breakpoints.
+Delivery sizes retain each source crop and the existing responsive breakpoints.
 """
+from io import BytesIO
 from pathlib import Path
 import subprocess
 import tempfile
@@ -10,6 +11,28 @@ from PIL import Image, ImageChops, ImageStat
 from scripts.optimize_images import HEROES, STATIC, fingerprint, write_manifest
 
 QUALITY = 98
+DELIVERY_QUALITY = 78
+DELIVERY_WIDTHS = {
+    'assets/hero_bg.png': 1280,
+    'assets/hero_bg_mobile_compact.png': 960,
+    'assets/hero_bg_wide.png': 1920,
+}
+
+
+def build_delivery(filename: str, source: Path, source_version: str) -> dict:
+    with Image.open(source) as image:
+        width = min(image.width, DELIVERY_WIDTHS[filename])
+        height = round(image.height * width / image.width)
+        pixels = image.convert('RGB').resize((width, height), Image.Resampling.LANCZOS)
+        output = BytesIO()
+        metadata = {key: image.info[key] for key in ('icc_profile', 'exif') if image.info.get(key)}
+        pixels.save(output, 'WEBP', quality=DELIVERY_QUALITY, method=6, **metadata)
+    data = output.getvalue()
+    destination = f'optimized/heroes/{source.name}.{width}.webp'
+    (STATIC / destination).write_bytes(data)
+    print(f'{filename} delivery: {width}x{height}, {len(data):,} bytes')
+    return {'source_version': source_version, 'path': destination, 'version': fingerprint(data),
+            'width': width, 'height': height, 'quality': DELIVERY_QUALITY}
 
 
 def main():
@@ -43,6 +66,7 @@ def main():
                                   'path': destination, 'version': fingerprint(data),
                                   'width': width, 'height': height, 'quality': QUALITY,
                                   'sharp_yuv': True, 'mean_channel_error': error}
+            manifest[filename]['delivery'] = build_delivery(filename, source, manifest[filename]['source_version'])
             print(f'{filename}: {width}x{height}, {len(data):,} bytes, mean channel error {error:.3f}/255')
     write_manifest('hero-manifest.json', manifest)
 

@@ -1246,9 +1246,16 @@
         autoActivateFirstCard();
       }
     }
-    // Explicit play controls above stay available during a slow hero download.
-    if (window.catalogHeroReady) window.catalogHeroReady.then(startVisibleAutoplay);
-    else startVisibleAutoplay();
+    // Allow posters and critical page resources to paint before requesting video.
+    // Explicit play remains available while the page is loading.
+    if (!manualPlayback) {
+      const pageLoaded = document.readyState === "complete"
+        ? Promise.resolve()
+        : new Promise(resolve => window.addEventListener("load", resolve, { once: true }));
+      Promise.all([pageLoaded, window.catalogHeroReady]).then(() => {
+        window.setTimeout(startVisibleAutoplay, 1500);
+      });
+    }
     queueScrollCueRefresh();
   }
 

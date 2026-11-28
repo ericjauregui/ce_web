@@ -452,7 +452,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const shouldResetToLanding =
     currentPath === "/" &&
     isReloadNavigation() &&
-    query === "" && hash.startsWith("#section-");
+    query === "" && !params.has("catalog") && hash.startsWith("#section-");
 
   if (shouldResetToLanding) {
     window.history.replaceState(null, "", currentPath);
@@ -478,6 +478,46 @@ document.addEventListener("DOMContentLoaded", () => {
 
 document.addEventListener("ce:content-replaced", () => {
   initializeCatalogCards();
+});
+
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-collection-expand]");
+  if (!button || button.getAttribute("aria-disabled") === "true") return;
+  const grid = document.getElementById(button.getAttribute("aria-controls"));
+  const status = button.nextElementSibling;
+  button.setAttribute("aria-disabled", "true");
+  status.textContent = "Loading products…";
+  try {
+    let cartQueue;
+    let html;
+    do {
+      cartQueue = CEOrder.whenIdle();
+      await cartQueue;
+      if (!button.isConnected) return;
+      const response = await fetch(button.dataset.collectionExpand, { cache: "no-store" });
+      if (!response.ok) throw new Error("Collection request failed");
+      html = await response.text();
+      // A concurrent order update may have changed the fragment's saved quantities.
+    } while (button.isConnected && cartQueue !== CEOrder.whenIdle());
+
+    if (!button.isConnected) return;
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    initializeCatalogCards(template.content);
+    const firstCard = template.content.querySelector(".product-card");
+    const images = template.content.querySelectorAll("img[data-catalog-src]");
+    grid.append(template.content);
+    document.dispatchEvent(new CustomEvent("ce:catalog-cards-added", { detail: images }));
+    button.setAttribute("aria-expanded", "true");
+    if (document.activeElement === button && firstCard) firstCard.focus({ preventScroll: true });
+    button.classList.add("d-none");
+    status.textContent = "All products in this collection are shown.";
+    status.classList.add("visually-hidden");
+  } catch {
+    status.textContent = "Couldn’t load the rest of this collection. Try again.";
+  } finally {
+    button.removeAttribute("aria-disabled");
+  }
 });
 
 document.addEventListener("click", async (event) => {

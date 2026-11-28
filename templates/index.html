@@ -8,7 +8,7 @@
   <link rel="preload" as="image" href="{{ asset_url('assets/ce_logo_full.webp') }}" fetchpriority="high">
 {% endblock %}
 {% block page_css %}
-<noscript><style>img[data-catalog-src] { display: none; } .product-img-wrap > noscript, .home-collection-option > noscript { display: contents; }</style></noscript>
+<noscript><style>img[data-catalog-src], button[data-collection-expand] { display: none; } .product-img-wrap > noscript, .home-collection-option > noscript { display: contents; }</style></noscript>
 <script src="{{ asset_url('js/catalog_images.js') }}" defer></script>
 <link href="{{ asset_url('css/styles/home_catalog.css') }}" rel="stylesheet">
 <link href="{{ asset_url('css/styles/cart_drawer.css') }}" rel="stylesheet">
@@ -32,7 +32,7 @@
         <p class="hero-meta text-gold-70">Manufacturers <span aria-hidden="true">•</span> Importers <span aria-hidden="true">•</span> Since 1992</p>
       </div>
       <div class="hero-actions d-flex justify-content-center" aria-label="Hero actions">
-        <a class="btn btn-outline-gold hero-action-btn hero-action-btn--highlight" href="#section-studs">
+        <a class="btn btn-outline-gold hero-action-btn hero-action-btn--highlight" href="#section-{{ sections[0].key if sections else 'studs' }}">
           <svg class="hero-action-btn__icon" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 4.5h16v15H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"></path>
             <path d="M8 9h8M8 13h8M8 17h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path>
@@ -122,7 +122,7 @@
     </div>
     {% endif %}
     <div class="container{% if not loop.last %} mb-3{% endif %}">
-    <div class="row row-cols-2 row-cols-md-3 row-cols-xl-4 g-4 product-grid-row">
+    <div id="products-{{ section.key }}" class="row row-cols-2 row-cols-md-3 row-cols-xl-4 g-4 product-grid-row">
       {% if q and section.items|length == 0 %}
       <div class="col-12 search-empty-state">
         <div class="card bg-dark border-gold p-3">
@@ -134,10 +134,17 @@
         </div>
       </div>
       {% endif %}
-      {% for p in section.items %}
-      {% include "partials/product_card.html" %}
-      {% endfor %}
+      {% with products=section.items %}
+      {% include "partials/product_cards.html" %}
+      {% endwith %}
     </div>
+    {% if section.key in preview_counts %}
+    <div class="text-center mt-3">
+      <button type="button" class="btn btn-gold catalog-expand-cta px-4 py-2" data-collection-expand="{{ url_for('catalog_collection_fragment', key=section.key) }}" aria-expanded="false" aria-controls="products-{{ section.key }}">Show all {{ section.title }} ({{ preview_counts[section.key] }})</button>
+      <p class="text-gold mb-0" role="status"></p>
+      <noscript><a class="btn btn-gold catalog-expand-cta px-4 py-2" href="{{ url_for('index', catalog='all', _anchor='section-' ~ section.key) }}">Show all {{ section.title }} ({{ preview_counts[section.key] }})</a></noscript>
+    </div>
+    {% endif %}
     </div>
   </div>
   {% endfor %}

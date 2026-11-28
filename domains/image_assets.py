@@ -61,7 +61,7 @@ def hero_image_path(static_root: Path, filename: str) -> str:
     return optimized_image_path(static_root, filename)
 
 
-def catalog_media_url(static_root: Path, filename: str, width: int) -> str | None:
+def catalog_media_url_prefix(static_root: Path, filename: str) -> str | None:
     origin = os.getenv("CATALOG_MEDIA_BASE_URL", "").rstrip("/")
     parsed = urlsplit(origin)
     if not (parsed.scheme == "https" and parsed.hostname and not parsed.username
@@ -79,7 +79,12 @@ def catalog_media_url(static_root: Path, filename: str, width: int) -> str | Non
                or manifest.get(filename, {}).get("source_version"))
     if not version:
         return None
-    return f"{origin}/catalog_images/{version}/{quote(name, safe='')}?width={width}"
+    return f"{origin}/catalog_images/{version}/{quote(name, safe='')}?width="
+
+
+def catalog_media_url(static_root: Path, filename: str, width: int) -> str | None:
+    prefix = catalog_media_url_prefix(static_root, filename)
+    return f"{prefix}{width}" if prefix else None
 
 
 

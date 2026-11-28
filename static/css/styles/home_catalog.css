@@ -17,6 +17,7 @@
 .home-collections, .home-reels-heading { background: #0d0d0d; }
 .home-row-actions { display: flex; align-items: center; gap: .75rem; flex-shrink: 0; }
 .catalog-collection-heading__inner { justify-content: space-between; gap: 1rem; }
+.catalog-expand-cta { min-height: 44px; }
 .home-row-button { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; height: 40px; min-height: 40px; padding: 0 .75rem; border: 1px solid rgb(var(--gold-rgb) / .5); border-radius: 6px; color: var(--gold); background: rgba(13,13,13,.7); font: inherit; font-size: .875rem; font-weight: 600; line-height: 1.2; white-space: nowrap; text-decoration: none; }
 .home-row-button:hover { color: #fff; background: #272319; }
 .home-collections-toggle { flex: 0 0 40px; width: 40px; padding: 0; }

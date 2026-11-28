@@ -19,6 +19,47 @@ class CatalogJourneyE2ETests(BaseE2ETest):
         search.press("Enter")
         self.page.wait_for_url(f"**/?q={query}")
 
+    def test_collection_expands_in_place_with_saved_cart_and_retry(self) -> None:
+        requests = []
+
+        def load_collection(route):
+            requests.append(route.request.url)
+            if len(requests) == 1:
+                route.fulfill(status=503)
+            else:
+                route.continue_()
+
+        self.page.route("**/api/catalog/collection?*", load_collection)
+        self.goto("/#section-studs")
+        initial_url = self.page.url
+        section = self.page.locator("#section-studs")
+        cards = section.locator(".product-card")
+        sections = self.page.locator(".catalog-collection-section").count()
+        self.assertEqual(cards.count(), 10)
+        self.assertEqual(requests, [])
+
+        first = cards.first
+        first.locator(".add-to-cart-btn").click()
+        self.page.wait_for_function("document.querySelector('#section-studs .product-card').dataset.qty === '1'")
+        expand = section.get_by_role("button", name="Show all Classic Studs")
+        expand.click()
+        section.get_by_text("Couldn’t load the rest of this collection. Try again.").wait_for()
+        self.assertEqual(cards.count(), 10)
+        expand.click()
+        expand.wait_for(state="hidden")
+        self.assertGreater(cards.count(), 10)
+        self.assertEqual(first.get_attribute("data-qty"), "1")
+        self.assertEqual(self.page.url, initial_url)
+        self.assertEqual(self.page.locator(".catalog-collection-section").count(), sections)
+        self.assertEqual(len(requests), 2)
+
+        newest = cards.nth(10)
+        image = newest.locator("img.product-img")
+        image.scroll_into_view_if_needed()
+        self.page.wait_for_function("img => img.complete && img.naturalWidth > 0", arg=image.element_handle())
+        newest.locator(".add-to-cart-btn").click()
+        self.page.wait_for_function("card => card.dataset.qty === '1'", arg=newest.element_handle())
+
     def test_search_recovers_real_products_and_clears_back_to_catalog(self) -> None:
         self.goto("/")
         self.assertGreater(self.page.locator(".catalog-collection-section").count(), 1)

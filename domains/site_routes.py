@@ -15,7 +15,10 @@ from domains.connect import (
 )
 from domains.connect_analytics import CONNECT_ACTIONS, ConnectAnalytics
 from domains.file_cache import load_json_cached
-from domains.homepage import build_homepage_context, load_latest_reels
+from domains.homepage import (
+    COLLECTION_PREVIEW_SIZE, build_catalog_sections, build_homepage_context, load_latest_reels,
+    prepare_catalog_sections,
+)
 from domains.reels import load_website_reels
 from domains.orders import DatabaseConfigurationError
 from domains.site_analytics import (
@@ -70,8 +73,21 @@ def register_site_routes(
         products = load_products()
         q = request.args.get("q", "")
         cfg = load_collections_cfg()
-        context = build_homepage_context(products, q, cfg, get_reels_path(), get_cart())
+        context = build_homepage_context(
+            products, q, cfg, get_reels_path(), get_cart(), expand_all=request.args.get("catalog") == "all",
+        )
         return render_template("index.html", **context)
+
+    @app.get("/api/catalog/collection")
+    def catalog_collection_fragment():
+        key = request.args.get("key")
+        section = next((section for section in build_catalog_sections(load_products(), load_collections_cfg())
+                        if section.key == key), None)
+        if section is None:
+            abort(404)
+        section.items = section.items[COLLECTION_PREVIEW_SIZE:]
+        cards = prepare_catalog_sections([section], get_cart())[0].items
+        return render_template("partials/product_cards.html", products=cards, include_product_noscript=False)
 
     @app.route("/catalog/")
     def catalog_start():

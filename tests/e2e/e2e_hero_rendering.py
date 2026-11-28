@@ -63,7 +63,7 @@ class HeroRenderingE2ETests(BaseE2ETest):
         self.page.wait_for_function("card => card.dataset.qty === '1'", arg=card.element_handle())
         self.assertIn("1 item in order", card.inner_text())
 
-    def test_full_resolution_hero_and_saved_cart_across_breakpoints(self):
+    def test_responsive_hero_and_saved_cart_across_breakpoints(self):
         manifest = json.loads((webapp.BASE_DIR / "static/optimized/hero-manifest.json").read_text())
         hero_responses = {}
         self.page.on("response", lambda response: hero_responses.update({response.url: response})
@@ -83,7 +83,7 @@ class HeroRenderingE2ETests(BaseE2ETest):
                     .find(link => link.href.includes('hero_bg') && matchMedia(link.media).matches);
                 return {url:link.href, background:getComputedStyle(document.querySelector('.hero')).backgroundImage};
             }""")
-            entry = next(item for item in manifest.values() if item["path"] in selected["url"])
+            entry = next(item["delivery"] for item in manifest.values() if item["delivery"]["path"] in selected["url"])
             self.assertIn(selected["url"].split("/static/")[1], selected["background"])
             dimensions = self.page.evaluate("""async url => {
                 const image = new Image(); image.src = url; await image.decode();
@@ -93,6 +93,7 @@ class HeroRenderingE2ETests(BaseE2ETest):
             # Inspect the delivered response, not a second download that can
             # queue behind a streaming reel on the single-threaded test server.
             image_bytes = hero_responses[selected["url"]].body()
+            self.assertLess(len(image_bytes), 160_000)
             self.assertEqual(image_bytes, (webapp.BASE_DIR / "static" / entry["path"]).read_bytes())
             first = self.page.locator(".product-card").first
             self.assertEqual(first.get_attribute("data-qty"), "1")
