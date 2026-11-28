@@ -169,6 +169,10 @@ class CommerceE2ETests(BaseE2ETest):
         self.assertTrue(cookie["httpOnly"])
         self.assertEqual(cookie["sameSite"], "Lax")
         self.assertGreater(cookie["expires"] - datetime.now(timezone.utc).timestamp(), 29 * 24 * 60 * 60)
+        for path in ("/api/cart/count", "/api/cart/view", "/cart"):
+            response = self.context.request.get(f"{self.base_url}{path}")
+            self.assertEqual(response.status, 200)
+            self.assertNotIn("set-cookie", response.headers, f"{path} rewrote the cart session")
         other_context = self._browser.new_context()
         try:
             other_count = other_context.request.get(f"{self.base_url}/api/cart/count")

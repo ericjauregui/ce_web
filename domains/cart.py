@@ -45,7 +45,8 @@ def get_cart(session_obj: Any) -> dict[str, int]:
             parsed_qty = 0
         if parsed_qty > 0:
             clean[code] = max(1, min(999, parsed_qty))
-    session_obj["cart"] = clean
+    if session_obj.get("cart", {}) != clean:
+        session_obj["cart"] = clean
     return clean
 
 
@@ -71,7 +72,8 @@ def get_cart_notes(session_obj: Any, cart: dict[str, int]) -> dict[str, str]:
         if normalized:
             clean[code] = normalized
 
-    session_obj["cart_notes"] = clean
+    if session_obj.get("cart_notes", {}) != clean:
+        session_obj["cart_notes"] = clean
     return clean
 
 
