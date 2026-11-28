@@ -8,7 +8,7 @@ preview_urls = false
 enabled = true
 
 [triggers]
-crons = ["0 11 1 * *"]
+crons = ["0 11 1 * *", "*/5 * * * *"]
 
 [vars]
 REELS_MEDIA_BASE_URL = "https://media.californiaearrings.com"
