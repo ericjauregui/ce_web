@@ -3,7 +3,7 @@ const JOBS_PER_TICK = 4;
 function orderRequest(env, action, body) {
   return fetch(new URL(`/internal/order-email/${action}`, env.ORDER_SITE_ORIGIN), {
     method: 'POST',
-    redirect: 'error',
+    redirect: 'manual',
     headers: {
       Authorization: `Bearer ${env.ORDER_EMAIL_WORKER_TOKEN}`,
       'Content-Type': 'application/json',
@@ -17,7 +17,7 @@ async function graphToken(env) {
   const url = `https://login.microsoftonline.com/${encodeURIComponent(env.GRAPH_TENANT_ID)}/oauth2/v2.0/token`;
   const response = await fetch(url, {
     method: 'POST',
-    redirect: 'error',
+    redirect: 'manual',
     body: new URLSearchParams({
       grant_type: 'client_credentials',
       client_id: env.GRAPH_CLIENT_ID,
@@ -37,7 +37,7 @@ async function deliver(env, token, mime) {
   try {
     const response = await fetch(url, {
       method: 'POST',
-      redirect: 'error',
+      redirect: 'manual',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'text/plain' },
       body: mime,
       signal: AbortSignal.timeout(20_000),
