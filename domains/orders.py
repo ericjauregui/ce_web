@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 import hashlib
 import json
@@ -17,11 +17,15 @@ from sqlalchemy import (
     CheckConstraint,
     ForeignKey,
     Integer,
+    Index,
     JSON,
     String,
     Text,
     UniqueConstraint,
     create_engine,
+    and_,
+    or_,
+    update,
     event,
     select,
 )
@@ -132,6 +136,22 @@ class OrderRecord(Base):
         cascade="all, delete-orphan",
         order_by="OrderItemRecord.position",
     )
+
+
+class OrderEmailJob(Base):
+    __tablename__ = "order_email_jobs"
+    __table_args__ = (
+        CheckConstraint("state IN ('pending','preparing','sending','accepted','failed','review')",
+                        name="ck_order_email_jobs_state"),
+        Index("ix_order_email_jobs_state_available", "state", "available_at"),
+    )
+
+    id: Mapped[int] = mapped_column(ForeignKey("orders.internal_id", ondelete="CASCADE"), primary_key=True)
+    state: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    lease: Mapped[str | None] = mapped_column(String(64))
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 
 class OrderItemRecord(Base):
@@ -491,6 +511,7 @@ class OrderRepository:
         customer: Mapping[str, Any],
         items: Sequence[Mapping[str, Any]],
         metadata: Mapping[str, Any] | None = None,
+        queue_email: bool = False,
     ) -> CreateOrderResult:
         normalized_key = _clean_string(idempotency_key, field="idempotency key", maximum=200, required=True)
         if len(normalized_key) < 8:
@@ -554,6 +575,8 @@ class OrderRepository:
                 session.add(record)
                 session.flush()
                 record.order_number = f"#CE{record.internal_id:08d}"
+                if queue_email:
+                    session.add(OrderEmailJob(id=record.internal_id, available_at=now))
                 session.flush()
                 saved = _saved_order(record)
             return CreateOrderResult(saved, created=True)
@@ -597,6 +620,73 @@ class OrderRepository:
                 return _saved_order(record) if record is not None else None
         except SQLAlchemyError as exc:
             raise OrderPersistenceError("The order could not be retrieved.") from exc
+
+    def claim_email_job(self) -> tuple[int, str, SavedOrder] | None:
+        now = datetime.now(timezone.utc)
+        with Session(self.engine) as session, session.begin():
+            session.execute(update(OrderEmailJob).where(
+                OrderEmailJob.state == "sending", OrderEmailJob.lease_until <= now,
+            ).values(state="review"))
+            job = session.scalar(select(OrderEmailJob).where(or_(
+                and_(OrderEmailJob.state == "pending", OrderEmailJob.available_at <= now),
+                and_(OrderEmailJob.state == "preparing", OrderEmailJob.lease_until <= now),
+            )).order_by(OrderEmailJob.available_at, OrderEmailJob.id).limit(1).with_for_update(skip_locked=True))
+            if job is None:
+                return None
+            job.state = "preparing"
+            job.lease = secrets.token_urlsafe(24)
+            job.lease_until = now + timedelta(minutes=5)
+            record = session.get(OrderRecord, job.id)
+            return job.id, job.lease, _saved_order(record)
+
+    def start_email_job(self, job_id: int, lease: str) -> bool:
+        now = datetime.now(timezone.utc)
+        with Session(self.engine) as session, session.begin():
+            result = session.execute(update(OrderEmailJob).where(
+                OrderEmailJob.id == job_id, OrderEmailJob.lease == lease,
+                OrderEmailJob.state == "preparing", OrderEmailJob.lease_until > now,
+            ).values(state="sending", lease_until=now + timedelta(minutes=5)))
+            return result.rowcount == 1
+
+    def finish_email_job(
+        self, job_id: int, lease: str, outcome: str, *, preparing: bool = False,
+    ) -> bool:
+        now = datetime.now(timezone.utc)
+        expected_state = "preparing" if preparing else "sending"
+        with Session(self.engine) as session, session.begin():
+            job = session.scalar(select(OrderEmailJob).where(
+                OrderEmailJob.id == job_id, OrderEmailJob.lease == lease,
+                OrderEmailJob.state == expected_state,
+            ).with_for_update())
+            if job is None:
+                return False
+            job.attempts += 1
+            job.lease_until = None
+            if outcome == "retry" and job.attempts < 5:
+                job.state = "pending"
+                job.available_at = now + timedelta(minutes=2 ** (job.attempts - 1))
+                return True
+
+            job.state = "failed" if outcome == "retry" else outcome
+            record = session.get(OrderRecord, job.id)
+            record.email_attempted_at = now
+            if job.state == "accepted":
+                record.email_status = "sent"
+                record.email_sent_at = now
+                record.email_error = None
+            elif job.state == "failed":
+                record.email_status = "failed"
+                record.email_error = "Worker email delivery failed"
+            else:
+                record.email_error = "Worker delivery requires reconciliation"
+            return True
+
+    def email_job_counts(self) -> dict[str, int]:
+        from sqlalchemy import func
+        with Session(self.engine) as session:
+            return dict(session.execute(
+                select(OrderEmailJob.state, func.count()).group_by(OrderEmailJob.state)
+            ).all())
 
     def record_email_delivery(
         self,

@@ -76,7 +76,30 @@ The command prints only the order number, timestamp, order/email states, and cou
 
 4. Reload/retry the same submitted form: it should show the same number, not send another email or create another order. Download CSV and PDF in the submitting browser and verify the two line items. Another browser must not be able to use the private download link.
 5. Repeat the verification after a web service restart/redeploy. The saved order and items should still exist even though local files may be gone. An expired browser session/download token does not delete the order.
-6. Inspect `email_status`: `sent` means the existing transport reported acceptance, not guaranteed inbox delivery; `failed` needs follow-up; stale `pending` may indicate interruption between commit and sending. Check staff email and reconcile before resending. No automatic retry worker is included.
+6. Inspect `email_status`: `sent` means the existing transport reported acceptance, not guaranteed inbox delivery; `failed` needs follow-up; stale `pending` may indicate interruption between commit and sending. Check staff email and reconcile before resending. An order predating the outbox is never enqueued automatically.
+
+## Cloudflare order email delivery
+
+Production orders can queue their email in `order_email_jobs` in the same
+transaction as the order. The checkout confirmation and private downloads
+are available as soon as the order is saved. A scheduled `ce-email-delivery`
+Worker claims jobs over an authenticated HTTPS endpoint, sends the existing
+branded MIME receipt through Microsoft Graph, and records the result. Render
+still prepares the message and PDF from the saved order snapshot.
+
+Set a random `ORDER_EMAIL_WORKER_TOKEN` as a Worker secret and store its
+hex SHA-256 digest in Render as `ORDER_EMAIL_WORKER_TOKEN_SHA256`. The Worker
+also needs Graph tenant, client, secret and sender variables. Check that the
+Worker can poll with the same sender as the Render service before setting
+`ORDER_EMAIL_WORKER_ENABLED=1` on Render. The default synchronous path
+remains available while that flag is off. The Worker will still drain jobs
+already queued if checkout is switched back to inline delivery.
+
+Use authenticated `GET /internal/order-email/status` to see job counts.
+An expired send lease or ambiguous Graph response leaves a job in
+`review`. Reconcile it with the sender's Sent Items and delivery records
+before deciding whether to send again. Graph acceptance updates the order to
+`sent`. A confirmed rejection or exhausted retries records `failed`.
 
 ## Route and asset cache policy
 

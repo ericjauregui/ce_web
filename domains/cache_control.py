@@ -24,6 +24,10 @@ PUBLIC_ENDPOINT_POLICIES = {
     "connect_vcard": PUBLIC_CONNECT,
     "connect_event": NO_STORE,
     "site_analytics_event": NO_STORE,
+    "order_email_claim": NO_STORE,
+    "order_email_start": NO_STORE,
+    "order_email_finish": NO_STORE,
+    "order_email_status": NO_STORE,
     "site_analytics_dashboard": NO_STORE,
 }
 

@@ -24,6 +24,7 @@ from domains.cart import (
 from domains.catalog import products_by_code
 from domains.emailing import OrderEmailDeliveryError
 from domains.emailing import build_order_csv
+from domains.order_email_delivery import email_worker_enabled, register_order_email_delivery
 from domains.orders import (
     DatabaseConfigurationError,
     IdempotencyConflictError,
@@ -145,6 +146,8 @@ def register_cart_routes(
             repository = OrderRepository(database_url)
             app.extensions["order_repository"] = repository
             return repository
+
+    register_order_email_delivery(app, _order_repository)
 
     def _cart_fingerprint(cart_data: dict[str, int], notes_by_code: dict[str, str]) -> str:
         serialized = json.dumps(
@@ -486,6 +489,7 @@ def register_cart_routes(
             )
 
         customer = _build_order_customer(form_values)
+        worker_delivery = email_worker_enabled()
         try:
             repository = _order_repository()
             created = repository.create_order(
@@ -493,6 +497,7 @@ def register_cart_routes(
                 customer=customer,
                 items=validated_items,
                 metadata={"source": "web_checkout"},
+                queue_email=worker_delivery,
             )
         except IdempotencyConflictError:
             return render_checkout_page(
@@ -531,7 +536,7 @@ def register_cart_routes(
                 # stored snapshots if this secondary update briefly fails.
                 pass
 
-        if not created.created:
+        if not created.created or worker_delivery:
             session["cart"] = {}
             session["cart_notes"] = {}
             session.pop("cart_undo_scope", None)

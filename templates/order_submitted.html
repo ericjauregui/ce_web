@@ -40,7 +40,7 @@ copy and contact us with any follow-up details.{% endblock %}
     {% if token %}
     <hr class="border-gold my-4">
 
-    {% if email_sent %}
+    {% if email_sent is not sameas false %}
     <h2 class="h5 text-gold mb-3">Download a copy of your order below:</h2>
     {% else %}
     <h2 class="h5 text-gold mb-3">Download your order PDF and send it to us:</h2>

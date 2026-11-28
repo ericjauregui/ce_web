@@ -655,6 +655,19 @@ def make_message(
     return message
 
 
+def make_order_email_payload(order) -> tuple[str, str]:
+    """Render a saved order for delivery by the Cloudflare Worker."""
+    customer = _normalize_customer(order.customer)
+    items = _normalize_items(order.order_rows)
+    csv_text = build_order_csv(order.order_number, customer, items, submitted_at=order.created_at)
+    filename = Path(f"ce_order_{order.order_number.lstrip('#')}.csv")
+    settings = _load_email_settings()
+    message = make_message(order.order_number, customer, items, csv_text, filename,
+                           settings, submitted_at=order.created_at)
+    message["Message-ID"] = f"<order-{order.id}@californiaearrings.com>"
+    return settings.graph_sender_upn, base64.b64encode(message.as_bytes(policy=SMTP)).decode("ascii")
+
+
 def _fetch_graph_access_token(settings: EmailSettings) -> str:
     token_url = f"https://login.microsoftonline.com/{settings.graph_tenant_id}/oauth2/v2.0/token"
     payload = urlencode(

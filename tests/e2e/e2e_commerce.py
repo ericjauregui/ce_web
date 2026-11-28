@@ -8,6 +8,9 @@ The shared E2E runner writes screenshots, browser events, and a hash manifest.
 from __future__ import annotations
 
 import base64
+import hashlib
+from email import policy
+from email.parser import BytesParser
 import io
 import json
 import logging
@@ -196,6 +199,41 @@ class CommerceE2ETests(BaseE2ETest):
         self.assertEqual(self.context.request.get(f"{self.base_url}/api/cart/count").json()["total_items"], 0)
         rejected_note = self._post_json("/api/cart/note", {"code": self.valid_code, "note": "orphan"})
         self.assertEqual(rejected_note.status, 400)
+
+    def test_checkout_queues_email_and_worker_accepts_once(self) -> None:
+        token = "synthetic-worker-credential"
+        self._stack.enter_context(patch.dict("os.environ", {
+            "ORDER_EMAIL_WORKER_ENABLED": "1",
+            "ORDER_EMAIL_WORKER_TOKEN_SHA256": hashlib.sha256(token.encode()).hexdigest(),
+        }))
+        self._add_item(self.valid_code)
+        self._fill_checkout()
+        self._submit_checkout()
+        self.assertIn("Email delivery is still being confirmed", self.page.locator("main").inner_text())
+        self.assertEqual(self.sent_messages, [])
+        self.assertEqual(self.context.request.post(f"{self.base_url}/internal/order-email/claim").status, 404)
+
+        def post(action, data=None):
+            return self.context.request.post(f"{self.base_url}/internal/order-email/{action}",
+                headers={"Authorization": f"Bearer {token}"}, data=data)
+
+        claimed = post("claim")
+        self.assertEqual(claimed.status, 200)
+        self.assertEqual(claimed.headers["cache-control"], "private, no-store, max-age=0")
+        job = claimed.json()
+        message = BytesParser(policy=policy.default).parsebytes(base64.b64decode(job["mime"]))
+        self.assertEqual(message["Subject"], "California Earrings | Wholesale Order")
+        self.assertTrue(any(part.get_content_type() == "application/pdf" for part in message.walk()))
+        self.assertEqual(post("claim").status, 204)
+        lease = {"id": job["id"], "lease": job["lease"]}
+        self.assertEqual(post("start", lease).status, 204)
+        self.assertEqual(post("start", lease).status, 409)
+        self.assertEqual(post("finish", {**lease, "outcome": "accepted"}).status, 204)
+        self.assertEqual(post("claim").status, 204)
+        with Session(self.repository.engine) as session:
+            order = session.scalar(select(OrderRecord))
+            self.assertEqual(order.email_status, "sent")
+            self.assertEqual(self.sent_messages, [])
 
     def test_checkout_saves_snapshot_email_and_private_downloads(self) -> None:
         codes = [product["code"] for product in webapp.load_products()[:2]]
