@@ -111,10 +111,16 @@ def main():
             run_step('publish_manifest.py', 210)
             report['publication'] = 'published'
             report['checkpoint_ids'] = sorted(report['enumerated_ids'], reverse=True)[:RECENT_SCAN_SIZE]
+            stage = 'cleanup'
+            run_step('prune_expired_reels.py', 360, '--apply')
+            report['cleanup'] = 'complete'
         except Exception as exc:
             if stage == 'import' and report_path.exists():
                 report = json.loads(report_path.read_text())
-            report['publication'] = f'{stage}_failed'
+            if stage == 'cleanup':
+                report['cleanup'] = 'failed'
+            else:
+                report['publication'] = f'{stage}_failed'
             report['failure_type'] = type(exc).__name__
             raise
         finally:

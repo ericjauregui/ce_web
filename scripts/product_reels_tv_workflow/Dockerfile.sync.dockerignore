@@ -4,6 +4,7 @@
 !sync_tiktok.py
 !r2_inventory.py
 !publish_manifest.py
+!prune_expired_reels.py
 !stage_reel_posters.py
 !protected_reels.json
 !legacy_reels.json

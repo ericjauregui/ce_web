@@ -262,6 +262,15 @@ failures and incomplete scans or imports leave the public manifest in place.
 Each run reaching audit finalization writes a private audit under
 `website_reels/audits/`. Only a verified publication advances the checkpoint.
 
+After verified publication and a cache grace period, the sync deletes dated
+source videos older than 365 days, their posters, and their live inventory
+metadata. Those shared source videos also leave the input pool for future TV
+builds. Protected reels and reels still referenced by the current manifest are
+excluded. Private retirement records let interrupted deletes resume and prevent
+reacquisition. The cleanup script previews by default. Use
+`prune_expired_reels.py --apply` for an authorized cleanup against the current
+published manifest.
+
 Cloudflare Containers requires Workers Paid. Cloudflare Workers Builds can
 build the image from Git without local Docker. Connect the repository to the
 separate `ce-reels-sync` Worker with production branch `main`, root directory

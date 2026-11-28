@@ -19,6 +19,7 @@ HERE = Path(__file__).resolve().parent
 PROFILE = 'https://www.tiktok.com/@californiaearrings'
 R2 = 'https://dc50378b9381cea2a0022687c7e3e45a.r2.cloudflarestorage.com/ce-assets'
 RECENT_SCAN_SIZE = 30
+RETIRED_PREFIX = 'website_reels/checkpoints/retired/'
 
 
 def execute(command, **kwargs):
@@ -197,6 +198,9 @@ def sync(args, audit, parser):
     acquisition_ids = sorted(ids, reverse=True) if args.recent_from else ids
     for video_id in acquisition_ids:
         write_report(args.report, audit)
+        if f'{RETIRED_PREFIX}{video_id}.json' in existing:
+            audit['results'].append({'id': video_id, 'status': 'previously_verified_outside_365_days'})
+            continue
         video_key = f'website_reels/{video_id}.mp4'
         if video_key in existing:
             audit['results'].append({'id': video_id, 'status': 'already_present'})

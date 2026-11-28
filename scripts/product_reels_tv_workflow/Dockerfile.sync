@@ -3,7 +3,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg curl ca-
     && rm -rf /var/lib/apt/lists/*
 RUN pip install --no-cache-dir yt-dlp==2026.11.23 python-dotenv==1.2.1
 WORKDIR /app/scripts/product_reels_tv_workflow
-COPY sync_tiktok.py r2_inventory.py publish_manifest.py stage_reel_posters.py cloudflare_sync.py protected_reels.json legacy_reels.json ./
+COPY prune_expired_reels.py sync_tiktok.py r2_inventory.py publish_manifest.py stage_reel_posters.py cloudflare_sync.py protected_reels.json legacy_reels.json ./
 RUN pip install --no-cache-dir Pillow==12.1.1
 ENV PYTHONUNBUFFERED=1
 CMD ["python", "cloudflare_sync.py"]
