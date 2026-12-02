@@ -18,6 +18,7 @@ PUBLIC_CONNECT = "public, max-age=60, must-revalidate"
 PUBLIC_ENDPOINT_POLICIES = {
     "favicon": MUTABLE_STATIC,
     "robots": PUBLIC_METADATA,
+    "security_txt": PUBLIC_METADATA,
     "sitemap": PUBLIC_METADATA,
     "team_member_vcard": PUBLIC_CONTACT,
     "team_member_vcard_qr": PUBLIC_METADATA,

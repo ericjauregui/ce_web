@@ -453,6 +453,17 @@ def register_site_routes(
             max_age=60 * 60 * 24 * 30,
         )
 
+    @app.route("/.well-known/security.txt")
+    def security_txt():
+        return (
+            "Contact: mailto:californiaearrings@gmail.com\n"
+            "Expires: 2028-12-01T00:00:00Z\n"
+            "Canonical: https://californiaearrings.com/.well-known/security.txt\n"
+            "Preferred-Languages: en, es\n",
+            200,
+            {"Content-Type": "text/plain; charset=utf-8"},
+        )
+
     @app.route("/robots.txt")
     def robots():
         base = canonical_base_url()

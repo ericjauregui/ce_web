@@ -13,6 +13,19 @@ from tests.e2e.common import BaseE2ETest
 
 
 class ContentJourneysE2ETests(BaseE2ETest):
+    def test_security_contact_and_transport_headers(self) -> None:
+        for path in ("/", "/does-not-exist", "/.well-known/security.txt"):
+            response = self.page.goto(f"{self.base_url}{path}", wait_until="domcontentloaded")
+            self.assertEqual(response.headers.get("strict-transport-security"), "max-age=86400")
+            if path.endswith("security.txt"):
+                self.assertEqual(response.status, 200)
+                self.assertIn("text/plain", response.headers.get("content-type", ""))
+                body = response.text()
+                self.assertIn("Contact: mailto:californiaearrings@gmail.com", body)
+                self.assertIn("Expires: 2028-12-01T00:00:00Z", body)
+                self.assertIn("Canonical: https://californiaearrings.com/.well-known/security.txt", body)
+                self.assertNotIn("set-cookie", response.headers)
+
     def test_shared_brand_logos_use_webp_on_site_pages(self) -> None:
         for width in (390, 1280):
             self.page.set_viewport_size({"width": width, "height": 844})

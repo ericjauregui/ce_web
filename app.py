@@ -63,6 +63,14 @@ install_cache_control(app)
 install_analytics_session_cookie(app)
 
 
+@app.after_request
+def add_transport_security(response):
+    # Browsers apply HSTS only to HTTPS responses. Avoid includeSubDomains:
+    # other subdomains are operated by independent services.
+    response.headers.setdefault("Strict-Transport-Security", "max-age=86400")
+    return response
+
+
 if not app.secret_key:
     raise RuntimeError("SECRET_KEY env var not set")
 
