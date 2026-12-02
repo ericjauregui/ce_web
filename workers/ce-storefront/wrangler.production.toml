@@ -4,13 +4,7 @@ compatibility_date = "2026-12-02"
 workers_dev = true
 preview_urls = false
 
-[[routes]]
-pattern = "californiaearrings.com"
-custom_domain = true
-
-[[routes]]
-pattern = "www.californiaearrings.com"
-custom_domain = true
+routes = ["californiaearrings.com/*", "www.californiaearrings.com/*"]
 
 [build]
 command = "python3 build_asset_versions.py"
