@@ -16,7 +16,8 @@ from sync_tiktok import HERE, RECENT_SCAN_SIZE, r2_config, upload
 
 
 def send_failure_alert(error):
-    sender = os.environ['SMTP_USER']
+    token = os.environ.get('REELS_EMAIL_SENDING_TOKEN')
+    sender = os.environ['REELS_ALERT_FROM'] if token else os.environ['SMTP_USER']
     message = EmailMessage()
     message['From'] = sender
     message['To'] = os.environ['REELS_ALERT_EMAIL']
@@ -26,8 +27,8 @@ def send_failure_alert(error):
         f'Error type: {type(error).__name__}\n'
         'See the ce-reels-sync container logs in Cloudflare for details.\n'
     )
-    host = os.environ['SMTP_HOST']
-    port = int(os.environ['SMTP_PORT'])
+    host = 'smtp.mx.cloudflare.net' if token else os.environ['SMTP_HOST']
+    port = 465 if token else int(os.environ['SMTP_PORT'])
     tls = ssl.create_default_context()
     if port == 465:
         connection = smtplib.SMTP_SSL(host, port, timeout=10, context=tls)
@@ -36,7 +37,10 @@ def send_failure_alert(error):
     with connection as client:
         if port != 465:
             client.starttls(context=tls)
-        client.login(sender, os.environ['SMTP_PASS'])
+        if token:
+            client.login('api_token', token)
+        else:
+            client.login(os.environ['SMTP_USER'], os.environ['SMTP_PASS'])
         client.send_message(message)
 
 

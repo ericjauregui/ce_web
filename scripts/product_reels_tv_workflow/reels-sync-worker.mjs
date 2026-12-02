@@ -37,6 +37,8 @@ export class ReelSync extends DurableObject {
           CLOUDFLARE_R2_CE_REELS_SECRET,
           REELS_MEDIA_BASE_URL: this.env.REELS_MEDIA_BASE_URL,
           REELS_ALERT_EMAIL: this.env.REELS_ALERT_EMAIL,
+          REELS_ALERT_FROM: this.env.REELS_ALERT_FROM,
+          REELS_EMAIL_SENDING_TOKEN: this.env.REELS_EMAIL_SENDING_TOKEN ?? "",
           SMTP_HOST: this.env.SMTP_HOST,
           SMTP_PORT: this.env.SMTP_PORT,
           SMTP_USER: this.env.SMTP_USER,
