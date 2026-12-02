@@ -4,6 +4,7 @@ import assetVersions from "./asset-versions.generated.json";
 const PORT = 8080;
 const PREVIEW_IDLE_TIMEOUT_MS = 5 * 60 * 1000;
 const PRODUCTION_IDLE_TIMEOUT_MS = 15 * 60 * 1000;
+const VISIT_WARM_WINDOW_MS = 24 * 60 * 60 * 1000;
 const PRIVATE_CACHE = "private, no-store, max-age=0";
 const STATUS_PATH = "/internal/site-request-status";
 const OWNER_VIDEO = "assets/trade-shows/owner-welcome.mp4";
@@ -33,6 +34,10 @@ function authorized(request, expected) {
 
 function storefront(env) {
   return env.STOREFRONT.getByName(env.WORKER_VERSION.id);
+}
+
+function storefrontActivity(env) {
+  return env.STOREFRONT.getByName("storefront-visitor-activity");
 }
 
 function ownerVideoRequest(request, url) {
@@ -73,6 +78,15 @@ async function staticResponse(request, env, url) {
 export class Storefront extends DurableObject {
   starting;
   ready = false;
+
+  async recordVisit() {
+    await this.ctx.storage.put("lastVisit", Date.now());
+  }
+
+  async hasRecentVisit() {
+    const lastVisit = await this.ctx.storage.get("lastVisit");
+    return lastVisit !== undefined && Date.now() - lastVisit < VISIT_WARM_WINDOW_MS;
+  }
 
   async fetch(request) {
     const container = this.ctx.container;
@@ -135,9 +149,14 @@ export class Storefront extends DurableObject {
 
 export default {
   async scheduled(_controller, env) {
+    if (!await storefrontActivity(env).hasRecentVisit()) {
+      console.info("Storefront keep-warm skipped: no recent visit");
+      return;
+    }
     const response = await storefront(env).fetch("http://storefront.invalid/_health");
     await response.body?.cancel();
     if (!response.ok) throw new Error(`Storefront keep-warm health check failed: ${response.status}`);
+    console.info("Storefront keep-warm health check passed");
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -186,6 +205,12 @@ export default {
       if (path && (!production || !restricted)) {
         ctx.waitUntil(env.SITE_STATUS_QUEUE.send({ id: crypto.randomUUID(), at: new Date().toISOString(),
           path, status: response.status }).catch(() => console.error("Could not enqueue storefront page status")));
+        if (production && response.status === 200 && request.headers.get("Sec-Fetch-Mode") === "navigate"
+            && request.headers.get("Sec-Fetch-Dest") === "document"
+            && !request.headers.get("Sec-Purpose")?.includes("prefetch")) {
+          ctx.waitUntil(storefrontActivity(env).recordVisit()
+            .catch(() => console.error("Could not record storefront activity")));
+        }
       }
       if (restricted) {
         result.headers.set("Cache-Control", PRIVATE_CACHE);
