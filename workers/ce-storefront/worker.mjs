@@ -2,7 +2,8 @@ import { DurableObject } from "cloudflare:workers";
 import assetVersions from "./asset-versions.generated.json";
 
 const PORT = 8080;
-const IDLE_TIMEOUT_MS = 5 * 60 * 1000;
+const PREVIEW_IDLE_TIMEOUT_MS = 5 * 60 * 1000;
+const PRODUCTION_IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 const PRIVATE_CACHE = "private, no-store, max-age=0";
 const STATUS_PATH = "/internal/site-request-status";
 const OWNER_VIDEO = "assets/trade-shows/owner-welcome.mp4";
@@ -110,7 +111,9 @@ export class Storefront extends DurableObject {
         },
       });
     }
-    await container.setInactivityTimeout(IDLE_TIMEOUT_MS);
+    await container.setInactivityTimeout(this.env.STOREFRONT_HOST
+      ? PRODUCTION_IDLE_TIMEOUT_MS
+      : PREVIEW_IDLE_TIMEOUT_MS);
     const port = container.getTcpPort(PORT);
     const deadline = Date.now() + 25_000;
     while (Date.now() < deadline) {
@@ -131,6 +134,11 @@ export class Storefront extends DurableObject {
 }
 
 export default {
+  async scheduled(_controller, env) {
+    const response = await storefront(env).fetch("http://storefront.invalid/_health");
+    await response.body?.cancel();
+    if (!response.ok) throw new Error(`Storefront keep-warm health check failed: ${response.status}`);
+  },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const production = Boolean(env.STOREFRONT_HOST);

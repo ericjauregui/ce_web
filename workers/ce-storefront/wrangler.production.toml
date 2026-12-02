@@ -14,6 +14,9 @@ cwd = "workers/ce-storefront"
 STOREFRONT_HOST = "californiaearrings.com"
 SITE_BASE_URL = "https://californiaearrings.com"
 
+[triggers]
+crons = ["*/5 * * * *"]
+
 [assets]
 directory = "../../static"
 binding = "ASSETS"
