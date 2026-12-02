@@ -15,18 +15,21 @@ from r2_inventory import list_keys, read_json
 from sync_tiktok import HERE, RECENT_SCAN_SIZE, r2_config, upload
 
 
-def send_failure_alert(error):
+def send_failure_alert(error, *, test=False):
     token = os.environ.get('REELS_EMAIL_SENDING_TOKEN')
     sender = os.environ['REELS_ALERT_FROM'] if token else os.environ['SMTP_USER']
     message = EmailMessage()
     message['From'] = sender
     message['To'] = os.environ['REELS_ALERT_EMAIL']
-    message['Subject'] = 'California Earrings reel sync failed'
+    message['Subject'] = ('California Earrings reel sync test alert' if test
+                          else 'California Earrings reel sync failed')
     message.set_content(
         f"Scheduled run: {os.getenv('REELS_SYNC_RUN_ID') or 'unknown'}\n"
         f'Error type: {type(error).__name__}\n'
         'See the ce-reels-sync container logs in Cloudflare for details.\n'
     )
+    if test:
+        message.set_content('This is a delivery check for California Earrings reel sync alerts.')
     host = 'smtp.mx.cloudflare.net' if token else os.environ['SMTP_HOST']
     port = 465 if token else int(os.environ['SMTP_PORT'])
     tls = ssl.create_default_context()
