@@ -48,13 +48,24 @@ Follow the repository's `dev` to `main` release procedure before attaching the s
 
 ## Automatic production releases
 
-Cloudflare Workers Builds connects `ce-storefront` to `ericjauregui/ce_web` from the repository root. A push to `main` runs the following Deploy command. Preview builds are disabled. Keep testing and pushing `dev` before fast-forwarding `main`.
+Cloudflare Workers Builds connects all four production Workers to `ericjauregui/ce_web` on `main`. Preview builds are disabled. Keep testing and pushing `dev` before fast-forwarding `main`. Configure watch paths relative to the repository root in each Worker's Builds settings.
+
+| Worker | Paths that trigger a build |
+| --- | --- |
+| `ce-storefront` | `workers/ce-storefront/*` excluding the retired preview config `workers/ce-storefront/wrangler.toml`, plus `Dockerfile*`, `app.py`, `alembic.ini`, `pyproject.toml`, `uv.lock`, `catalog/*`, `domains/*`, `migrations/*`, `templates/*`, `static/*`, and `scripts/database.py`. |
+| `ce-media` | `media_worker.mjs` and `wrangler.toml` under `scripts/product_reels_tv_workflow/`. |
+| `ce-reels-sync` | `reels-sync-worker.mjs`, `wrangler.sync.toml`, `Dockerfile.sync*`, and the Python and JSON files copied by `Dockerfile.sync`, all under `scripts/product_reels_tv_workflow/`. Add new container inputs to the watch paths when updating the Dockerfile. |
+| `ce-email-delivery` | `workers/ce-email-delivery/*`. |
+
+The storefront build runs this Deploy command from the repository root:
 
 ```sh
 CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false npx --yes wrangler@4.170.0 deploy --strict --config workers/ce-storefront/wrangler.production.toml --tag "$WORKERS_CI_COMMIT_SHA" && curl -fsS --retry 5 --retry-all-errors --max-time 45 -o /dev/null https://californiaearrings.com/cart
 ```
 
-Apply required database migrations and publish any replacement owner video before pushing `main`. Builds deploy the storefront Worker and its Flask container using the existing Cloudflare runtime secrets. Check that the build succeeded, the deployed version is tagged with the pushed commit, and the live storefront responds correctly. The media and email delivery Workers have separate release surfaces.
+Media and email builds run the same pinned `wrangler deploy --strict` command with their respective configs and the Git commit tag. Reel-sync uses the existing deploy command from `scripts/product_reels_tv_workflow/`. Worker builds run independently, so keep changes to service bindings and endpoints compatible with the previously deployed version during rollout.
+
+Apply required database migrations and publish any replacement owner video before pushing `main`. Builds deploy the Worker code using the existing Cloudflare runtime secrets, including the container image for the storefront and reel-sync. Confirm matching Workers built successfully and check live behavior after the rollout.
 
 Successful browser navigations on the production storefront update a timestamp in Cloudflare Durable Object storage. It persists across releases. For 24 hours after the latest recorded visit, the production Worker checks the Flask container's internal health endpoint every five minutes. Each check uses the same instance as storefront requests and bypasses page analytics and application database queries. When checks stop, the container can sleep after 15 minutes of inactivity and wakes on the next storefront request. Preview keeps its five-minute timeout without scheduled checks.
 
