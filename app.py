@@ -57,10 +57,7 @@ cloudflare_proxy = os.getenv("STOREFRONT_PROXY") == "cloudflare"
 if cloudflare_proxy:
     app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
     app.config["RATE_LIMIT_TRUST_PROXY"] = True
-app.config["SESSION_COOKIE_SECURE"] = (
-    os.getenv("RENDER", "").strip().lower() == "true"
-    or os.getenv("SESSION_COOKIE_SECURE", "").strip().lower() in {"1", "true", "yes"}
-)
+app.config["SESSION_COOKIE_SECURE"] = os.getenv("SESSION_COOKIE_SECURE", "").strip().lower() in {"1", "true", "yes"}
 app.secret_key = os.environ["SECRET_KEY"]
 
 
@@ -348,7 +345,7 @@ register_cart_routes(
 )
 
 install_rate_limiting(app)
-if cloudflare_proxy or os.getenv("RENDER", "").strip().lower() == "true":
+if cloudflare_proxy:
     refresh_website_reels()
 warm_runtime_caches()
 

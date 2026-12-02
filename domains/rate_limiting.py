@@ -1,8 +1,7 @@
-"""Generous write limits for the current single-worker Render service."""
+"""Process-local request limits for the storefront."""
 from __future__ import annotations
 
 import ipaddress
-import os
 
 from flask import Flask, current_app, jsonify, make_response, render_template, request
 from flask_limiter import Limiter
@@ -10,8 +9,7 @@ from flask_limiter import Limiter
 
 def client_address() -> str:
     address = request.remote_addr or "unknown"
-    # Only trust the nearest forwarded address behind the configured Render
-    # ingress. Never use the spoofable leftmost value or trust headers locally.
+    # The Cloudflare Worker overwrites the forwarded address before proxying.
     if current_app.config["RATE_LIMIT_TRUST_PROXY"]:
         forwarded = request.headers.get("X-Forwarded-For", "").split(",")[-1].strip()
         try:
@@ -22,7 +20,7 @@ def client_address() -> str:
 
 
 def install_rate_limiting(app: Flask) -> Limiter:
-    app.config.setdefault("RATE_LIMIT_TRUST_PROXY", os.getenv("RENDER", "").lower() == "true")
+    app.config.setdefault("RATE_LIMIT_TRUST_PROXY", False)
     app.config.setdefault("CHECKOUT_RATE_LIMIT", "30 per 10 minutes")
     app.config.setdefault("CART_RATE_LIMIT", "300 per minute")
     app.config.setdefault("CONNECT_EVENT_RATE_LIMIT", "600 per minute")

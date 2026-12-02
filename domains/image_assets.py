@@ -81,8 +81,7 @@ def site_image_key(static_root: Path, filename: str) -> str | None:
 
 
 def site_image_url(static_root: Path, filename: str, width: int) -> str | None:
-    default_origin = os.getenv("CATALOG_MEDIA_BASE_URL", "") if os.getenv("RENDER") == "true" else ""
-    origin = os.getenv("SITE_IMAGE_MEDIA_BASE_URL", default_origin).rstrip("/")
+    origin = os.getenv("SITE_IMAGE_MEDIA_BASE_URL", "").rstrip("/")
     parsed = urlsplit(origin)
     if not (parsed.scheme == "https" and parsed.hostname and not parsed.username
             and not parsed.path and not parsed.query and not parsed.fragment):

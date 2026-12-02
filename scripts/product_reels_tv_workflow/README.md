@@ -240,12 +240,12 @@ and an MP4 byte-range request. Run `publish_manifest.py` with
 set `CATALOG_MEDIA_BASE_URL=https://media.californiaearrings.com` and
 `REELS_WEBSITE_MANIFEST_URL=https://media.californiaearrings.com/website_reels/manifests/website.json`.
 
-Storefront backgrounds use the same media origin on Render. Run
+Storefront backgrounds use the same media origin. Run
 `uv run python scripts/product_reels_tv_workflow/stage_site_backgrounds.py`
 before releasing changes to a homepage crop or a trade-show background.
 The staging command verifies the original bytes in R2. Set
-`SITE_IMAGE_MEDIA_BASE_URL` to a media origin for a local preview, or to an
-empty value on Render to use the bundled fallback.
+`SITE_IMAGE_MEDIA_BASE_URL` to a media origin for a local preview. An explicit
+empty value selects the bundled backgrounds.
 To roll back to bundled media, deploy a prior release that includes those
 files and unset the two media variables. Existing website eligibility rules
 still apply to the public reel feed.

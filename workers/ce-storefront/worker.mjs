@@ -2,8 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import assetVersions from "./asset-versions.generated.json";
 
 const PORT = 8080;
-const PREVIEW_IDLE_TIMEOUT_MS = 5 * 60 * 1000;
-const PRODUCTION_IDLE_TIMEOUT_MS = 15 * 60 * 1000;
+const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 const VISIT_WARM_WINDOW_MS = 24 * 60 * 60 * 1000;
 const PRIVATE_CACHE = "private, no-store, max-age=0";
 const STATUS_PATH = "/internal/site-request-status";
@@ -106,28 +105,23 @@ export class Storefront extends DurableObject {
   async startAndWait(container) {
     if (!container.running) {
       const { env } = this;
-      const production = Boolean(env.STOREFRONT_HOST);
       container.start({
         image: container.images.storefront,
         instance: "basic",
         enableInternet: true,
         env: {
-          DATABASE_URL: production ? env.DATABASE_URL : env.PREVIEW_DATABASE_URL,
-          SECRET_KEY: production ? env.SECRET_KEY : env.PREVIEW_SESSION_KEY,
+          DATABASE_URL: env.DATABASE_URL,
+          SECRET_KEY: env.SECRET_KEY,
           STOREFRONT_PROXY: "cloudflare",
           CATALOG_MEDIA_BASE_URL: env.CATALOG_MEDIA_BASE_URL ?? "",
           REELS_WEBSITE_MANIFEST_URL: env.REELS_WEBSITE_MANIFEST_URL ?? "",
           SITE_STATUS_QUEUE_TOKEN: env.SITE_STATUS_QUEUE_TOKEN ?? "",
-          ...(production ? {
-            SITE_IMAGE_MEDIA_BASE_URL: env.SITE_IMAGE_MEDIA_BASE_URL ?? env.CATALOG_MEDIA_BASE_URL ?? "",
-            ...Object.fromEntries(PRODUCTION_SETTINGS.filter(key => env[key] !== undefined).map(key => [key, env[key]])),
-          } : { CLOUDFLARE_WEB_ANALYTICS_TOKEN: "" }),
+          SITE_IMAGE_MEDIA_BASE_URL: env.SITE_IMAGE_MEDIA_BASE_URL ?? env.CATALOG_MEDIA_BASE_URL ?? "",
+          ...Object.fromEntries(PRODUCTION_SETTINGS.filter(key => env[key] !== undefined).map(key => [key, env[key]])),
         },
       });
     }
-    await container.setInactivityTimeout(this.env.STOREFRONT_HOST
-      ? PRODUCTION_IDLE_TIMEOUT_MS
-      : PREVIEW_IDLE_TIMEOUT_MS);
+    await container.setInactivityTimeout(IDLE_TIMEOUT_MS);
     const port = container.getTcpPort(PORT);
     const deadline = Date.now() + 25_000;
     while (Date.now() < deadline) {
@@ -160,22 +154,23 @@ export default {
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    const production = Boolean(env.STOREFRONT_HOST);
-    if (production && url.hostname === `www.${env.STOREFRONT_HOST}`) {
-      url.hostname = env.STOREFRONT_HOST;
+    const { STOREFRONT_HOST: host, DATABASE_URL, SECRET_KEY, SITE_STATUS_QUEUE_TOKEN } = env;
+    if (host && url.hostname === `www.${host}`) {
+      url.hostname = host;
       url.protocol = "https:";
       return Response.redirect(url, 301);
     }
-    const restricted = url.hostname !== env.STOREFRONT_HOST;
-    if (!env.SITE_STATUS_QUEUE_TOKEN || !(production ? env.DATABASE_URL && env.SECRET_KEY
-      : env.PREVIEW_DATABASE_URL && env.PREVIEW_SESSION_KEY)) return privateResponse("Storefront is unavailable.", 503);
+    if (!(host && DATABASE_URL && SECRET_KEY && SITE_STATUS_QUEUE_TOKEN)) {
+      return privateResponse("Storefront is unavailable.", 503);
+    }
+    const restricted = url.hostname !== host;
     if (restricted && (!env.PREVIEW_AUTHORIZATION || !authorized(request, env.PREVIEW_AUTHORIZATION))) {
       return privateResponse("Preview sign-in required.", 401, {
         "WWW-Authenticate": 'Basic realm="California Earrings Preview", charset="UTF-8"',
       });
     }
     if (url.pathname === STATUS_PATH) return privateResponse("Not found.", 404);
-    if (restricted && production && !["GET", "HEAD"].includes(request.method)) {
+    if (restricted && !["GET", "HEAD"].includes(request.method)) {
       return privateResponse("This storefront preview is read only.", 405);
     }
     const forwarded = new Request(request);
@@ -202,10 +197,10 @@ export default {
       const result = new Response(response.body, response);
       const path = result.headers.get("X-Storefront-Status-Path");
       result.headers.delete("X-Storefront-Status-Path");
-      if (path && (!production || !restricted)) {
+      if (path && !restricted) {
         ctx.waitUntil(env.SITE_STATUS_QUEUE.send({ id: crypto.randomUUID(), at: new Date().toISOString(),
           path, status: response.status }).catch(() => console.error("Could not enqueue storefront page status")));
-        if (production && response.status === 200 && request.headers.get("Sec-Fetch-Mode") === "navigate"
+        if (response.status === 200 && request.headers.get("Sec-Fetch-Mode") === "navigate"
             && request.headers.get("Sec-Fetch-Dest") === "document"
             && !request.headers.get("Sec-Purpose")?.includes("prefetch")) {
           ctx.waitUntil(storefrontActivity(env).recordVisit()

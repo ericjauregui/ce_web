@@ -2,7 +2,7 @@
 
 ## Source map and permanent constraints
 
-`domains/cart.py` handles cart shaping/exports; `cart_routes.py` checkout/download orchestration; `orders.py` durable SQLAlchemy snapshots/idempotency/email state; `emailing.py` existing Graph delivery. Schema lifecycle uses `migrations/`, `scripts/database.py`, and `scripts/start_render.sh`.
+`domains/cart.py` handles cart shaping and exports. `cart_routes.py` orchestrates checkout and downloads. `orders.py` owns durable SQLAlchemy snapshots, idempotency, and email state. `emailing.py` prepares receipts, and `ce-email-delivery` processes the order-email outbox. Schema lifecycle uses `migrations/` and `scripts/database.py`.
 
 Orders never record prices, currency, unit prices, amounts, or line totals, including nested metadata. Historical migrations may contain removed columns; retain migration history and add proper revisions.
 
@@ -34,12 +34,8 @@ ReportLab PDFs include the company logo, centered Order Summary, customer summar
 | Cart-aware HTML, APIs, checkout, confirmations, private exports, errors | Private, no-store |
 | Explicit public metadata/staff contact routes | Endpoint-specific public lifetimes |
 
-Arbitrary `?v=` does not justify immutable caching. Nested CSS images/fonts and direct reel URLs need their actual policy checked. Render Common static files includes CSV/PDF; public placement is unsafe for private exports regardless of headers. Existing convention is Common static files, not All files.
+Arbitrary `?v=` does not justify immutable caching. Check cache headers for nested CSS images and fonts and direct reel URLs. Keep private exports outside public asset directories.
 
 ## Operational pointers
 
-Read `docs/postgres-deployment.md` for Render setup, variable names, migrations, and verification; read `docs/persistence-audit.md` for reliability/cache work. Do not duplicate secrets or old dashboard state into skill notes.
-
-`scripts/start_render.sh` migrates before Gunicorn. `uv run python -m scripts.database check` validates connection/schema; `verify --order-number '#CE00000001'` checks counts without customer records. Migration writes to the configured database: establish the intended environment first.
-
-Email outbox/retry workers and authenticated staff order administration are follow-up ideas, not completed features. Crashes between commit and email can leave delivery pending; reconcile before resending. Consult the audit for current limitations.
+See `docs/cloudflare-hosting.md` for migrations, production verification, and rollback. Container startup checks the Neon schema before Gunicorn serves traffic. Check the order-email outbox before resending an ambiguous delivery.

@@ -76,5 +76,5 @@ uv run python -m tests.verify_e2e_artifacts --check-source
 
 `--check` and normal site requests never call the API. If someone bypasses checks,
 the page uses the current show's text-free hero image rather than a stale card.
-Generation runs locally before committing, never on Render startup or requests.
+Generate the previews locally before committing the files.
 The removed HTML renderer and its old outputs are not used by this workflow.

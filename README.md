@@ -88,7 +88,7 @@ Optional:
 - `CLOUDFLARE_WEB_ANALYTICS_TOKEN`: overrides the configured Cloudflare Web Analytics token on site pages. The supplied token is enabled by default; set this variable to an empty value to disable it. Do not also enable Cloudflare's automatic snippet injection, which would load analytics twice.
 - `/admin/analytics`: public aggregate analytics dashboard. It shows totals and grouped breakdowns; individual session identifiers and journeys are not exposed. The path is excluded from the sitemap and disallowed in `robots.txt`.
 
-Order email settings (preserve the existing Render values):
+Current order email settings:
 
 - `EMAIL_TRANSPORT=graph`
 - `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` (existing `TENANT_ID`, `CLIENT_ID`, `CLIENT_SECRET` aliases also work)
@@ -96,7 +96,7 @@ Order email settings (preserve the existing Render values):
 - `ORDER_BCC_EMAILS`: optional comma-separated staff recipients.
 - `ORDER_EMAIL_MAX_RETRIES`, `ORDER_EMAIL_RETRY_DELAY_SECONDS`, `ORDER_EMAIL_REQUEST_TIMEOUT_SECONDS`: optional transport tuning; existing defaults are conservative.
 
-See [PostgreSQL deployment](docs/postgres-deployment.md) for exact Render settings, migrations, verification, and failure recovery, and [persistence audit](docs/persistence-audit.md) for ranked follow-up work.
+See the [Cloudflare runbook](docs/cloudflare-hosting.md) for database migrations, order-email verification, and production rollback.
 
 ## Running locally
 
@@ -246,19 +246,7 @@ smaller files. `responsive-manifest.json` records dimensions and content version
 Missing/modified candidates are omitted; stale source entries fall back to the
 original automatically. `sizes="auto, ..."` uses the measured lazy-image slot on
 supporting browsers, with CSS breakpoint/width fallbacks for other browsers.
-This is an offline maintenance step, not a request-time image conversion or a new
-Render build requirement. See [responsive image results](docs/audits/2026-09-20-responsive-images.md)
-and the [earlier lossless optimization results](docs/audits/2026-09-20-speed-implementation.md).
-
-### Render
-
-`render.yaml` installs with `uv sync --frozen` and starts the migration-gated web service with:
-
-```bash
-sh scripts/start_render.sh
-```
-
-Configure `DATABASE_URL` from the existing Render database's internal URL before deploying. The start script applies Alembic migrations and starts one Gunicorn worker with two threads. See [deployment and production verification](docs/postgres-deployment.md) for the complete runbook and Cache-Control table.
+Run the generator locally before committing the changed assets.
 
 ### Video previews and blocking CSS
 
