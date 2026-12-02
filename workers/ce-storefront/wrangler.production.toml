@@ -3,7 +3,14 @@ main = "worker.mjs"
 compatibility_date = "2026-12-02"
 workers_dev = true
 preview_urls = false
-routes = ["californiaearrings.com/*", "www.californiaearrings.com/*"]
+
+[[routes]]
+pattern = "californiaearrings.com"
+custom_domain = true
+
+[[routes]]
+pattern = "www.californiaearrings.com"
+custom_domain = true
 
 [build]
 command = "python3 build_asset_versions.py"
