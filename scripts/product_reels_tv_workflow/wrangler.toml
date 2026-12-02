@@ -10,6 +10,10 @@ bucket_name = "ce-assets"
 [images]
 binding = "IMAGES"
 
+[exports.PublicVideo]
+type = "worker"
+cache = { enabled = true }
+
 [[routes]]
 pattern = "media.californiaearrings.com"
 zone_name = "californiaearrings.com"

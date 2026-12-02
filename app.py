@@ -165,7 +165,7 @@ def background_variants(desktop: str = "", mobile: str = "") -> list[tuple[str, 
         desktop = "assets/hero_bg_wide.png"
         fallback = hero_image_url
         sizes = [
-            ("(width < 420px)", mobile, 768),
+            ("(width < 420px)", mobile, 640),
             ("(420px <= width < 576px)", mobile, 960),
             ("(576px <= width < 900px)", "assets/hero_bg.png", 960),
             ("(900px <= width < 1200px)", "assets/hero_bg.png", 1440),

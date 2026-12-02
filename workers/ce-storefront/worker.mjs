@@ -5,6 +5,8 @@ const PORT = 8080;
 const IDLE_TIMEOUT_MS = 5 * 60 * 1000;
 const PRIVATE_CACHE = "private, no-store, max-age=0";
 const STATUS_PATH = "/internal/site-request-status";
+const OWNER_VIDEO = "assets/trade-shows/owner-welcome.mp4";
+const VIDEO_HEADERS = ["Range", "If-Range", "If-None-Match", "If-Modified-Since", "If-Match", "If-Unmodified-Since"];
 const PRODUCTION_SETTINGS = [
   "SITE_BASE_URL", "SITE_IMAGE_MEDIA_BASE_URL", "CLOUDFLARE_WEB_ANALYTICS_TOKEN",
   "GOOGLE_MAPS_PLACES_API_KEY", "GOOGLE_MAPS_API_KEY", "GRAPH_SENDER_UPN", "SMTP_USER",
@@ -30,6 +32,18 @@ function authorized(request, expected) {
 
 function storefront(env) {
   return env.STOREFRONT.getByName(env.WORKER_VERSION.id);
+}
+
+function ownerVideoRequest(request, url) {
+  const headers = new Headers();
+  for (const name of VIDEO_HEADERS) {
+    const value = request.headers.get(name);
+    if (value) headers.set(name, value);
+  }
+  const asset = new URL(url);
+  asset.pathname = `/site_videos/${assetVersions[OWNER_VIDEO]}/owner-welcome.mp4`;
+  asset.search = "";
+  return new Request(asset, { method: request.method, headers });
 }
 
 async function staticResponse(request, env, url) {
@@ -144,6 +158,19 @@ export default {
     forwarded.headers.set("X-Forwarded-For", request.headers.get("CF-Connecting-IP") ?? "");
 
     try {
+      if (url.pathname === `/static/${OWNER_VIDEO}` && ["GET", "HEAD"].includes(request.method)) {
+        const video = await env.PUBLIC_MEDIA.fetch(ownerVideoRequest(request, url)).catch(() => null);
+        if (video && video.status !== 404 && video.status < 500) {
+          const result = new Response(video.body, video);
+          result.headers.set("Cache-Control", !restricted && (video.ok || video.status === 304)
+            ? (url.searchParams.get("v") === assetVersions[OWNER_VIDEO]
+              ? "public, max-age=31536000, immutable" : "public, max-age=300, must-revalidate")
+            : PRIVATE_CACHE);
+          if (restricted) result.headers.set("X-Robots-Tag", "noindex");
+          return result;
+        }
+        await video?.body?.cancel();
+      }
       const response = await staticResponse(request, env, url) ?? await storefront(env).fetch(forwarded);
       const result = new Response(response.body, response);
       const path = result.headers.get("X-Storefront-Status-Path");

@@ -31,7 +31,18 @@ Review preview startup and request latency against the live Render origin, inclu
 
 The production Worker uses `wrangler.production.toml`. Before deploying, migrate the production Neon database and carry over the live Flask signing key, canonical URL, direct Neon database URL, media URLs, and email transport configuration. The protected production `workers.dev` address accepts reads only. The email delivery Worker reaches the storefront through its `ORDER_SITE` service binding. Validate that binding through its authenticated `/callback-health` route, which reads the outbox status without sending mail.
 
-Public CSS, JavaScript, fonts, and images use the Workers asset binding and the storefront's content fingerprints. Video and byte-range requests pass to Flask. Checkout, cart, analytics, and private downloads retain the application's cache policy. The Worker enqueues HTML status observations via `waitUntil`, and the consumer batches and deduplicates PostgreSQL writes. Browser analytics still posts from the browser separately from navigation.
+Public CSS, JavaScript, fonts, and images use the Workers asset binding and the storefront's content fingerprints. The owner video and website reels use a dedicated cached entrypoint in `ce-media` backed by private R2. Cloudflare serves byte ranges from the cached file. The media Worker checks each object's current R2 ETag before lookup so replacements and retirements take effect on the next request. The public owner video URL stays the same and the bundled copy is available as a fallback.
+
+If the owner video changes, publish its new content fingerprint before deploying the updated storefront:
+
+```sh
+owner_video=static/assets/trade-shows/owner-welcome.mp4
+owner_version=$(shasum -a 256 "$owner_video" | cut -c1-16)
+npx --yes wrangler@4.170.0 r2 object put "ce-assets/site_videos/$owner_version/owner-welcome.mp4" \
+  --remote --content-type video/mp4 --file "$owner_video"
+```
+
+Checkout, cart, analytics, and private downloads retain the application's cache policy. The Worker enqueues HTML status observations via `waitUntil`, and the consumer batches and deduplicates PostgreSQL writes. Browser analytics still posts separately from navigation. The zone configuration rule **Keep storefront analytics on the manual beacon** disables automatic RUM injection on `californiaearrings.com`. The Flask template's manual beacon feeds the historical Web Analytics site.
 
 Follow the repository's `dev` to `main` release procedure before attaching the storefront routes. For initial staging, deploy with a temporary copy of the production configuration in the same directory and set `routes = []`. After staging checks pass, attach the apex and `www` routes with `wrangler triggers deploy --config workers/ce-storefront/wrangler.production.toml`. Move the existing proxied address records away from Render's targets so Cloudflare routes traffic through the storefront's zone. Use proxied address records for both hosts and keep mail and media records in place. Subsequent production deployments use the same configuration.
 

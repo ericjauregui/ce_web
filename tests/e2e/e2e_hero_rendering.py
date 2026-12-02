@@ -23,7 +23,7 @@ class HeroRenderingE2ETests(BaseE2ETest):
         fixture = webapp.BASE_DIR / "static/assets/trade-shows/miami-mobile-v2.webp"
         self.page.route(f"{origin}/site_images/**", lambda route: route.fulfill(path=fixture))
         for path, selector, pseudo, cases in (
-            ("/", ".hero", None, ((390, "hero_bg_mobile_compact.png", 768), (1024, "hero_bg.png", 1440))),
+            ("/", ".hero", None, ((390, "hero_bg_mobile_compact.png", 640), (1024, "hero_bg.png", 1440))),
             ("/trade-shows", ".trade-show-page", "::before",
              ((390, "miami-mobile-v2.webp", 640), (1280, "miami-night.webp", 1440))),
         ):

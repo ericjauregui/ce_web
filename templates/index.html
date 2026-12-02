@@ -4,8 +4,11 @@
 {% block title %}California Earrings | Wholesale 14K Gold Earrings & Body Jewelry{% endblock %}
 {% block meta_description %}Wholesaler of authentic 14K gold earrings, piercing jewelry, hoops, studs, hearts, and body jewelry from California Earrings in Los Angeles. Built for boutiques, jewelry stores, and resellers.{% endblock %}
 {% block page_preloads %}
+  {% if hero_backgrounds[0][1].startswith('https://') %}
+    <link rel="preconnect" href="{{ hero_backgrounds[0][1].split('/', 3)[:3]|join('/') }}">
+  {% endif %}
   {{ preload_background(hero_backgrounds) }}
-  <link rel="preload" as="image" href="{{ asset_url('assets/ce_logo_full.webp') }}" fetchpriority="high">
+  <link rel="preload" as="image" href="{{ asset_url('assets/ce_logo_full.webp') }}" fetchpriority="low">
 {% endblock %}
 {% block page_css %}
 {{ background_styles(hero_backgrounds, ".hero", "--hero-bg-url") }}
@@ -23,7 +26,7 @@
 <header class="hero d-flex align-items-center text-center">
   <div class="container">
     <h1 class="visually-hidden">California Earrings</h1>
-    <img class="hero-logo" src="{{ asset_url('assets/ce_logo_full.webp') }}" alt="California Earrings" loading="eager" decoding="sync" fetchpriority="high" width="339" height="88">
+    <img class="hero-logo" src="{{ asset_url('assets/ce_logo_full.webp') }}" alt="California Earrings" loading="eager" decoding="async" fetchpriority="low" width="339" height="88">
     <div class="hero-content-shell">
       <div class="hero-copy">
         <p class="hero-kicker text-gold">Wholesale</p>
