@@ -225,7 +225,8 @@ class CommerceE2ETests(BaseE2ETest):
             body=b'{"body":{"wake":true}}',
             headers={"Authorization": "Bearer synthetic-queue-credential", "Content-Type": "application/json"},
         )
-        self.assertIn("Email delivery is still being confirmed", self.page.locator("main").inner_text())
+        self.assertIn("Order submitted successfully. Our sales team will be reaching out", self.page.locator("main").inner_text())
+        self.assertIn("If you don't see our email, please check your spam or junk folder.", self.page.locator("main").inner_text())
         self.assertEqual(self.sent_messages, [])
         self.assertEqual(self.context.request.post(f"{self.base_url}/internal/order-email/claim").status, 404)
 
