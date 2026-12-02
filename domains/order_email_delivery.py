@@ -1,10 +1,10 @@
 """Authenticated internal handoff from the order outbox to the email Worker."""
 
 import hashlib
-from http.client import HTTPSConnection, HTTPException
 import os
 import re
 import secrets
+from http.client import HTTPException, HTTPSConnection
 
 from flask import abort, current_app, jsonify, request
 
@@ -21,16 +21,23 @@ def email_worker_enabled() -> bool:
 
 
 def wake_order_email_worker() -> None:
-    token = os.getenv("ORDER_EMAIL_WAKE_TOKEN")
-    if not token:
+    token = os.getenv("ORDER_EMAIL_QUEUE_API_TOKEN")
+    account_id = os.getenv("ORDER_EMAIL_QUEUE_ACCOUNT_ID", "")
+    queue_id = os.getenv("ORDER_EMAIL_QUEUE_ID", "")
+    if not token or not all(re.fullmatch(r"[a-f0-9]{32}", value) for value in (account_id, queue_id)):
         return
-    connection = HTTPSConnection("order-email.californiaearrings.com", timeout=2)
+    connection = HTTPSConnection("api.cloudflare.com", timeout=2)
     try:
-        connection.request("POST", "/wake", headers={"Authorization": f"Bearer {token}"})
-        if connection.getresponse().status != 202:
-            current_app.logger.warning("Order email wake was rejected. The outbox retains the job.")
+        connection.request(
+            "POST", f"/client/v4/accounts/{account_id}/queues/{queue_id}/messages",
+            body=b'{"body":{"wake":true}}',
+            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+        )
+        status = connection.getresponse().status
+        if status != 200:
+            current_app.logger.warning("Order email queue publish returned HTTP %s.", status)
     except (OSError, HTTPException):
-        current_app.logger.warning("Order email wake failed. The outbox retains the job.")
+        current_app.logger.warning("Order email queue publish failed. The outbox retains the job.")
     finally:
         connection.close()
 
