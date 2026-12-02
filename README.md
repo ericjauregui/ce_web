@@ -78,7 +78,7 @@ uv run python -m playwright install chromium webkit
 Required:
 
 - `SECRET_KEY`: Flask session secret. The app fails fast if it is missing or empty.
-- `DATABASE_URL`: Render Postgres **internal** URL, configured only on the web service. Required for checkout and migrations; there is no production local-file fallback. Never put the URL in source control or browser code.
+- `DATABASE_URL`: Server-side PostgreSQL URL, required for checkout and migrations. The Cloudflare production storefront uses the direct Neon endpoint. Never put the URL in source control or browser code.
 
 Optional:
 

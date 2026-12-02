@@ -46,4 +46,14 @@ Checkout, cart, analytics, and private downloads retain the application's cache 
 
 Follow the repository's `dev` to `main` release procedure before attaching the storefront routes. For initial staging, deploy with a temporary copy of the production configuration in the same directory and set `routes = []`. After staging checks pass, attach the apex and `www` routes with `wrangler triggers deploy --config workers/ce-storefront/wrangler.production.toml`. Move the existing proxied address records away from Render's targets so Cloudflare routes traffic through the storefront's zone. Use proxied address records for both hosts and keep mail and media records in place. Subsequent production deployments use the same configuration.
 
+## Automatic production releases
+
+Cloudflare Workers Builds connects `ce-storefront` to `ericjauregui/ce_web` from the repository root. A push to `main` runs the following Deploy command. Preview builds are disabled. Keep testing and pushing `dev` before fast-forwarding `main`.
+
+```sh
+CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV=false npx --yes wrangler@4.170.0 deploy --strict --config workers/ce-storefront/wrangler.production.toml --tag "$WORKERS_CI_COMMIT_SHA" && curl -fsS --retry 5 --retry-all-errors --max-time 45 -o /dev/null https://californiaearrings.com/cart
+```
+
+Apply required database migrations and publish any replacement owner video before pushing `main`. Builds deploy the storefront Worker and its Flask container using the existing Cloudflare runtime secrets. Check that the build succeeded, the deployed version is tagged with the pushed commit, and the live storefront responds correctly. The media and email delivery Workers have separate release surfaces.
+
 To roll back storefront traffic to Render, restore the proxied apex A record `216.24.57.1` and `www` CNAME `ce-web.onrender.com`, then remove the two storefront Worker routes. The Render service connects to the same Neon primary. If the storefront Worker itself is unavailable, roll back the email delivery Worker to its preceding deployment to restore its Render callback path.
