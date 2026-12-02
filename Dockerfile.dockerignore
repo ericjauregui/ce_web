@@ -1,5 +1,4 @@
 **
-!.python-version
 !pyproject.toml
 !uv.lock
 !app.py
