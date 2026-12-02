@@ -407,6 +407,13 @@ class CommerceE2ETests(BaseE2ETest):
                 self.assertTrue(self.page.evaluate(
                     "document.documentElement.scrollWidth <= window.innerWidth"
                 ))
+                quantity_header = self.page.get_by_role("columnheader", name="Qty", exact=True)
+                self.assertTrue(quantity_header.evaluate("""header => {
+                    const text = document.createRange();
+                    text.selectNodeContents(header);
+                    return text.getClientRects().length === 1
+                        && text.getBoundingClientRect().width <= header.clientWidth;
+                }"""))
                 rows = self.page.locator("table:has(> thead) > tbody > tr")
                 self.assertEqual(rows.count(), 67)
                 rendered_codes = rows.locator("td strong").all_inner_texts()
@@ -424,15 +431,15 @@ class CommerceE2ETests(BaseE2ETest):
                 second_row = rows_by_code[products[1]["code"]]
                 third_row = rows_by_code[products[2]["code"]]
                 note_cell = first_row.locator("td").nth(2)
-                self.assertTrue(note_cell.inner_text().endswith("…"))
+                self.assertTrue(note_cell.text_content().endswith("…"))
                 self.assertTrue(note_cell.evaluate("""cell => {
                     const text = cell.firstElementChild;
                     const style = getComputedStyle(text);
                     return style.textOverflow === 'ellipsis' && style.overflow === 'hidden'
                         && style.whiteSpace === 'nowrap' && text.scrollWidth > text.clientWidth;
                 }"""))
-                self.assertEqual(second_row.locator("td").nth(2).inner_text(), "Pair these")
-                self.assertEqual(third_row.locator("td").nth(2).inner_text(), "")
+                self.assertEqual(second_row.locator("td").nth(2).locator("div").text_content(), "Pair these")
+                self.assertEqual(third_row.locator("td").nth(2).locator("div").text_content(), "")
                 self.assertEqual(first_row.locator("td").last.inner_text(), "999")
         self.assertEqual(len(product_parts), 67)
         for part in product_parts:
