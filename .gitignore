@@ -146,3 +146,9 @@ dmypy.json
 
 # Local Wrangler state
 .wrangler/
+
+# Local Neon configuration and dependencies
+.neon
+.env.local
+node_modules/
+workers/ce-storefront/asset-versions.generated.json

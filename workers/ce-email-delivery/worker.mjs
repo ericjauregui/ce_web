@@ -1,8 +1,9 @@
 const JOBS_PER_TICK = 4;
 
 function orderRequest(env, action, body) {
-  return fetch(new URL(`/internal/order-email/${action}`, env.ORDER_SITE_ORIGIN), {
-    method: 'POST',
+  const url = new URL(`/internal/order-email/${action}`, env.ORDER_SITE_ORIGIN);
+  const request = new Request(url, {
+    method: action === 'status' ? 'GET' : 'POST',
     redirect: 'manual',
     headers: {
       Authorization: `Bearer ${env.ORDER_EMAIL_WORKER_TOKEN}`,
@@ -11,6 +12,7 @@ function orderRequest(env, action, body) {
     body: body && JSON.stringify(body),
     signal: AbortSignal.timeout(action === 'claim' ? 45_000 : 12_000),
   });
+  return env.ORDER_SITE ? env.ORDER_SITE.fetch(request) : fetch(request);
 }
 
 async function graphToken(env) {
@@ -107,9 +109,14 @@ async function validWakeToken(request, env) {
 
 export default {
   async fetch(request, env) {
-    if (request.method !== 'POST' || new URL(request.url).pathname !== '/wake'
-        || !await validWakeToken(request, env)) {
-      return new Response(null, { status: 404 });
+    const path = new URL(request.url).pathname;
+    const health = request.method === 'GET' && path === '/callback-health';
+    const wake = request.method === 'POST' && path === '/wake';
+    if ((!health && !wake) || !await validWakeToken(request, env)) return new Response(null, { status: 404 });
+    if (health) {
+      const response = await orderRequest(env, 'status');
+      const enabled = response.ok && (await response.json()).enabled === true;
+      return new Response(null, { status: enabled ? 204 : 502, headers: { 'Cache-Control': 'no-store' } });
     }
     await env.ORDER_EMAIL_QUEUE.send({ wake: true });
     return new Response(null, { status: 202 });

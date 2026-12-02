@@ -5,6 +5,7 @@ import hashlib
 import math
 import re
 import secrets
+from collections import Counter
 from datetime import date, datetime, time, timedelta, timezone
 from statistics import median
 from zoneinfo import ZoneInfo
@@ -267,6 +268,12 @@ site_request_status_daily_counts = Table(
     Column("request_count", Integer, nullable=False),
     CheckConstraint("status_code IN (200, 404)", name="ck_site_request_status_code"),
     CheckConstraint("request_count > 0", name="ck_site_request_count_positive"),
+)
+
+site_request_status_receipts = Table(
+    "site_request_status_receipts", metadata,
+    Column("event_id", String(36), primary_key=True),
+    Column("event_date", Date, nullable=False, index=True),
 )
 
 
@@ -718,6 +725,31 @@ class SiteAnalytics:
         )
         with self.engine.begin() as connection:
             connection.execute(statement)
+
+    def record_queued_request_statuses(self, events: dict[str, tuple[date, str, int]]) -> None:
+        if not events:
+            return
+        counts = site_request_status_daily_counts
+        receipts = site_request_status_receipts
+        with self.engine.begin() as connection:
+            accepted = connection.execute(
+                postgres_insert(receipts).values([
+                    {"event_id": event_id, "event_date": event[0]}
+                    for event_id, event in sorted(events.items())
+                ]).on_conflict_do_nothing(index_elements=[receipts.c.event_id]).returning(receipts.c.event_id)
+            ).scalars()
+            changes = Counter(events[event_id] for event_id in accepted)
+            if changes:
+                statement = postgres_insert(counts).values([
+                    {"event_date": day, "page_path": path, "status_code": status, "request_count": amount}
+                    for (day, path, status), amount in sorted(changes.items())
+                ])
+                connection.execute(statement.on_conflict_do_update(
+                    index_elements=[counts.c.event_date, counts.c.page_path, counts.c.status_code],
+                    set_={"request_count": counts.c.request_count + statement.excluded.request_count},
+                ))
+            cutoff = datetime.now(PACIFIC_TIME).date() - timedelta(days=7)
+            connection.execute(receipts.delete().where(receipts.c.event_date < cutoff))
 
     def _journey_edges(
         self,

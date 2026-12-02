@@ -9,6 +9,7 @@ from typing import Any
 
 from dotenv import load_dotenv
 from flask import Flask, g, request, session, url_for
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from domains.cart import (
     cart_total_items,
@@ -52,6 +53,10 @@ app.config["SESSION_REFRESH_EACH_REQUEST"] = False
 app.config["MAX_CONTENT_LENGTH"] = 128 * 1024
 
 load_dotenv()
+cloudflare_proxy = os.getenv("STOREFRONT_PROXY") == "cloudflare"
+if cloudflare_proxy:
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
+    app.config["RATE_LIMIT_TRUST_PROXY"] = True
 app.config["SESSION_COOKIE_SECURE"] = (
     os.getenv("RENDER", "").strip().lower() == "true"
     or os.getenv("SESSION_COOKIE_SECURE", "").strip().lower() in {"1", "true", "yes"}
@@ -343,9 +348,15 @@ register_cart_routes(
 )
 
 install_rate_limiting(app)
-if os.getenv("RENDER", "").strip().lower() == "true":
+if cloudflare_proxy or os.getenv("RENDER", "").strip().lower() == "true":
     refresh_website_reels()
 warm_runtime_caches()
+
+
+@app.get("/_health")
+def storefront_health():
+    region = os.getenv("CLOUDFLARE_REGION")
+    return "", 204, {"X-Storefront-Region": region} if region else {}
 
 
 if __name__ == "__main__":

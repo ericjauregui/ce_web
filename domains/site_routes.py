@@ -1,10 +1,14 @@
 from __future__ import annotations
 
 import io
+import os
+import secrets
+from datetime import datetime, timedelta
 from pathlib import Path
 from threading import Lock
 from typing import Any, Callable
 from urllib.parse import urlencode
+from uuid import UUID
 
 from flask import Flask, abort, redirect, render_template, request, send_file, url_for
 from sqlalchemy.exc import SQLAlchemyError
@@ -22,7 +26,7 @@ from domains.homepage import (
 from domains.reels import load_website_reels
 from domains.orders import DatabaseConfigurationError
 from domains.site_analytics import (
-    ANALYTICS_SESSION_COOKIE, EVENT_TYPES, SiteAnalytics, normalize_click_target,
+    ANALYTICS_SESSION_COOKIE, EVENT_TYPES, PACIFIC_TIME, SiteAnalytics, normalize_click_target,
     normalize_campaign_value, normalize_page_context, normalize_page_path,
     normalize_referrer_host, resolve_dashboard_range, session_id_digest,
 )
@@ -63,6 +67,39 @@ def register_site_routes(
 ) -> None:
     connect_analytics_lock = Lock()
     site_analytics_lock = Lock()
+    queued_status_token = os.getenv("SITE_STATUS_QUEUE_TOKEN", "")
+
+    @app.post("/internal/site-request-status")
+    def queued_site_request_status():
+        supplied = request.headers.get("Authorization", "").removeprefix("Bearer ")
+        if not queued_status_token or not secrets.compare_digest(supplied.encode(), queued_status_token.encode()):
+            abort(404)
+        body = request.get_json(silent=True)
+        if not isinstance(body, list) or not 1 <= len(body) <= 100:
+            abort(400)
+        now = datetime.now(PACIFIC_TIME)
+        events = {}
+        for entry in body:
+            if not isinstance(entry, dict) or entry.get("status") not in (200, 404):
+                abort(400)
+            path = normalize_page_path(entry.get("path"))
+            try:
+                event_id = str(UUID(entry["id"]))
+                occurred_at = datetime.fromisoformat(entry["at"])
+            except (KeyError, AttributeError, TypeError, ValueError):
+                abort(400)
+            if not path or occurred_at.tzinfo is None or occurred_at > now + timedelta(minutes=5):
+                abort(400)
+            if occurred_at >= now - timedelta(days=7):
+                events[event_id] = (occurred_at.astimezone(PACIFIC_TIME).date(), path, entry["status"])
+        with site_analytics_lock:
+            analytics = app.extensions.get("site_analytics")
+            if analytics is None:
+                connect_store = app.extensions.get("connect_analytics")
+                analytics = SiteAnalytics(engine=connect_store.engine if connect_store is not None else None)
+                app.extensions["site_analytics"] = analytics
+        analytics.record_queued_request_statuses(events)
+        return "", 204
 
     @app.route("/privacy")
     def privacy_policy():
@@ -399,6 +436,12 @@ def register_site_routes(
             or request.endpoint == "static"
             or request.path.startswith(("/api/", "/admin/analytics"))
         ):
+            return response
+
+        if queued_status_token:
+            path = normalize_page_path(request.path)
+            if path:
+                response.headers["X-Storefront-Status-Path"] = path
             return response
 
         try:

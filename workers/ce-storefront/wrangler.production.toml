@@ -1,0 +1,52 @@
+name = "ce-storefront"
+main = "worker.mjs"
+compatibility_date = "2026-12-02"
+workers_dev = true
+preview_urls = false
+routes = ["californiaearrings.com/*", "www.californiaearrings.com/*"]
+
+[build]
+command = "python3 build_asset_versions.py"
+cwd = "workers/ce-storefront"
+
+[vars]
+STOREFRONT_HOST = "californiaearrings.com"
+SITE_BASE_URL = "https://californiaearrings.com"
+
+[assets]
+directory = "../../static"
+binding = "ASSETS"
+run_worker_first = true
+html_handling = "none"
+
+[[queues.producers]]
+binding = "SITE_STATUS_QUEUE"
+queue = "ce-site-status"
+
+[[queues.consumers]]
+queue = "ce-site-status"
+max_batch_size = 100
+max_batch_timeout = 10
+dead_letter_queue = "ce-site-status-dead-letter"
+
+[observability]
+enabled = true
+
+[version_metadata]
+binding = "WORKER_VERSION"
+
+[[containers]]
+class_name = "Storefront"
+scheduling_policy = "durable_object"
+
+[containers.images.storefront]
+dockerfile = "../../Dockerfile"
+build_context = "../.."
+
+[[durable_objects.bindings]]
+name = "STOREFRONT"
+class_name = "Storefront"
+
+[exports.Storefront]
+type = "durable-object"
+storage = "sqlite"
