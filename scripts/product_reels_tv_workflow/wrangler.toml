@@ -3,6 +3,9 @@ main = "media_worker.mjs"
 compatibility_date = "2026-11-25"
 workers_dev = true
 
+[observability.issues]
+enabled = true
+
 [[r2_buckets]]
 binding = "REELS_BUCKET"
 bucket_name = "ce-assets"
