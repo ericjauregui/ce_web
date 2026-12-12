@@ -31,6 +31,8 @@ npx --yes wrangler@4.170.0 r2 object put "ce-assets/site_videos/$owner_version/o
 
 Checkout, cart, analytics, and private downloads retain the application's cache policy. The Worker enqueues HTML status observations via `waitUntil`, and the consumer batches and deduplicates PostgreSQL writes. Browser analytics still posts separately from navigation. The zone configuration rule **Keep storefront analytics on the manual beacon** disables automatic RUM injection on `californiaearrings.com`. The Flask template's manual beacon feeds the historical Web Analytics site.
 
+HTML 404s appear in the request status report and omit both browser analytics scripts. In Cloudflare **Observability → Logs**, use the **Containers** dataset for the storefront and filter stdout for `site_analytics_event`. Count rows by `outcome` and chart p50 and p95 of `duration_ms`. The `stored` outcome follows the committed database write. Compare these totals with Cloudflare edge responses for `/api/analytics/event` over the same window. An edge `499` cannot establish the write outcome for an individual request.
+
 ## Automatic production releases
 
 Cloudflare Workers Builds connects all four production Workers to `ericjauregui/ce_web` on `main`. Preview builds are disabled. Keep testing and pushing `dev` before fast-forwarding `main`. Configure watch paths relative to the repository root in each Worker's Builds settings.

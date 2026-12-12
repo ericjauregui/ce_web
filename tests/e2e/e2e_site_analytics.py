@@ -5,9 +5,11 @@ import re
 import time as clock
 
 from datetime import datetime, time, timedelta, timezone
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import create_engine, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.pool import StaticPool
 
 import app as webapp
@@ -332,6 +334,56 @@ class SiteAnalyticsDashboardE2ETests(BaseE2ETest):
             'remaining_referrer_session_starts':20, 'remaining_rows_per_card':20,
             'stored_events':len(stored_events), 'filtered_ranked_rows':1,
         }, indent=2) + '\n')
+
+    def test_missing_pages_stay_out_of_shopper_activity_and_beacon_outcomes_are_measurable(self) -> None:
+        """A returning shopper's 404 stays in the status report, while beacon outcomes stay distinguishable."""
+        beacons = self._watch_analytics()
+        missing = "/product/synthetic-missing-code"
+        with patch("domains.site_routes.print", create=True) as log:
+            anonymous = self._playwright_context.request.new_context()
+            try:
+                self.assertEqual(anonymous.post(f"{self.base_url}/api/analytics/event", data={}).status, 204)
+            finally:
+                anonymous.dispose()
+            self.goto("/about")
+            self._wait_tracking(beacons, event_type="page_view", page_path="/about")
+            missing_response = self.page.goto(f"{self.base_url}{missing}", wait_until="load")
+            self.assertIsNotNone(missing_response)
+            self.assertEqual(missing_response.status, 404)
+            self.assertEqual(self.page.locator("script[src*='site_analytics.js']").count(), 0)
+            self.assertEqual(self.page.locator("script[src*='cloudflareinsights.com/beacon']").count(), 0)
+            self.assertEqual(self.page.evaluate("""async () => (await fetch('/api/analytics/event', {
+                method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'
+            })).status"""), 400)
+            with patch.object(self.analytics, "record", side_effect=SQLAlchemyError("synthetic write failure")):
+                self.assertEqual(self.page.evaluate("""async () => (await fetch('/api/analytics/event', {
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({event_type: 'page_view', page_path: '/about'})
+                })).status"""), 503)
+            metrics = [json.loads(call.args[0]) for call in log.call_args_list]
+        self.assertEqual(
+            [metric["outcome"] for metric in metrics],
+            ["no_session", "stored", "invalid", "database_error"],
+        )
+        for metric in metrics:
+            self.assertEqual(set(metric), {"event", "outcome", "status", "duration_ms"})
+            self.assertEqual(metric["event"], "site_analytics_event")
+            self.assertGreaterEqual(metric["duration_ms"], 0)
+        self.assertEqual([metric["status"] for metric in metrics], [204, 204, 400, 503])
+        self.assertFalse(any(beacon["payload"].get("page_path") == missing for beacon in beacons))
+        with self.analytics.engine.connect() as connection:
+            self.assertIsNone(connection.execute(select(site_analytics_events).where(
+                site_analytics_events.c.page_path == missing
+            )).first())
+            status = connection.execute(select(site_request_status_daily_counts.c.request_count).where(
+                site_request_status_daily_counts.c.page_path == missing,
+                site_request_status_daily_counts.c.status_code == 404,
+            )).scalar_one()
+        self.assertEqual(status, 1)
+        self.goto("/admin/analytics")
+        (self._artifact_dir() / "analytics-outcomes.json").write_text(
+            json.dumps({"beacon_outcomes": metrics, "missing_page_requests": status}, indent=2) + "\n"
+        )
 
     def test_request_review_separates_probes_without_hiding_other_missing_pages(self) -> None:
         """Old/new probes, unexpected 200s, pagination and filters must preserve counts.

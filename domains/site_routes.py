@@ -1,16 +1,18 @@
 from __future__ import annotations
 
 import io
+import json
 import os
 import secrets
 from datetime import datetime, timedelta
 from pathlib import Path
 from threading import Lock
+from time import perf_counter
 from typing import Any, Callable
 from urllib.parse import urlencode
 from uuid import UUID
 
-from flask import Flask, abort, redirect, render_template, request, send_file, url_for
+from flask import Flask, abort, g, redirect, render_template, request, send_file, url_for
 from sqlalchemy.exc import SQLAlchemyError
 
 from domains.catalog import build_sections, find_product_by_code
@@ -283,8 +285,10 @@ def register_site_routes(
 
     @app.post("/api/analytics/event")
     def site_analytics_event():
+        g.site_analytics_started = perf_counter()
         session_hash = session_id_digest(request.cookies.get(ANALYTICS_SESSION_COOKIE))
         if not session_hash:
+            g.site_analytics_outcome = "no_session"
             return "", 204
 
         payload = request.get_json(silent=True)
@@ -346,6 +350,7 @@ def register_site_routes(
                     connect_store = app.extensions.get("connect_analytics")
                     if app.testing:
                         if connect_store is None:
+                            g.site_analytics_outcome = "database_unconfigured"
                             return "", 204
                         analytics = SiteAnalytics(engine=connect_store.engine)
                         analytics.create_schema_for_tests()
@@ -365,14 +370,31 @@ def register_site_routes(
                 **attribution,
             )
         except DatabaseConfigurationError:
+            g.site_analytics_outcome = "database_unconfigured"
             app.logger.debug("Site analytics is unavailable without database configuration")
             return "", 204
         except SQLAlchemyError:
+            g.site_analytics_outcome = "database_error"
             app.logger.warning("Site analytics event could not be saved")
             return "", 503
         except ValueError:
             return "", 400
+        g.site_analytics_outcome = "stored"
         return "", 204
+
+    @app.after_request
+    def log_site_analytics_event_outcome(response):
+        started = g.get("site_analytics_started")
+        if started is not None:
+            status = response.status_code
+            # Cloudflare captures container stdout. Keep the metric free of event payloads.
+            print(json.dumps({
+                "event": "site_analytics_event",
+                "outcome": g.get("site_analytics_outcome", "invalid" if status == 400 else "http_error"),
+                "status": status,
+                "duration_ms": round((perf_counter() - started) * 1000, 1),
+            }), flush=True)
+        return response
 
     @app.route("/admin/analytics", methods=["GET"])
     def site_analytics_dashboard():
@@ -529,4 +551,4 @@ def register_site_routes(
 
     @app.errorhandler(404)
     def not_found(_):
-        return render_template("404.html"), 404
+        return render_template("404.html", track_page_analytics=False), 404
