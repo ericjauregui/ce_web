@@ -9,10 +9,13 @@ invocation_logs = true
 persist = true
 
 [observability.traces]
-enabled = false
+enabled = true
 
 [observability.issues]
 enabled = true
+
+[cache]
+enabled = false
 
 [[r2_buckets]]
 binding = "REELS_BUCKET"
