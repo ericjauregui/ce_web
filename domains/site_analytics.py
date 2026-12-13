@@ -20,6 +20,7 @@ from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from domains.connect_analytics import connect_event_counts
+from domains.checkout_funnel import TARGET_PREFIX, summarize_checkout_funnel
 from domains.orders import create_database_engine, database_url_from_env
 
 
@@ -633,6 +634,15 @@ class SiteAnalytics:
             raise RuntimeError("Test schema creation requires an explicit SQLite engine.")
         metadata.create_all(self.engine)
 
+    def record_checkout_steps(self, session_hash: str, context: str, steps: set[str]) -> None:
+        occurred_at = datetime.now(timezone.utc)
+        with self.engine.begin() as connection:
+            connection.execute(site_analytics_events.insert(), [
+                {"occurred_at": occurred_at, "session_id_hash": session_hash, "event_type": "click",
+                 "page_path": "/checkout", "page_context": context, "click_target": TARGET_PREFIX + step}
+                for step in sorted(steps)
+            ])
+
     def record(
         self,
         *,
@@ -959,7 +969,10 @@ class SiteAnalytics:
         is_page_view = events.c.event_type == "page_view"
         is_click = events.c.event_type == "click"
         is_tracked_activity = or_(is_page_view, is_click)
-        time_conditions = [events.c.occurred_at >= start_at, events.c.occurred_at < end_at]
+        time_conditions = [
+            events.c.occurred_at >= start_at, events.c.occurred_at < end_at,
+            or_(events.c.click_target.is_(None), ~events.c.click_target.startswith(TARGET_PREFIX)),
+        ]
         page_paths: list[str]
 
         with self.engine.connect() as connection:
@@ -1185,7 +1198,9 @@ class SiteAnalytics:
             checkout_sessions = 0
             checkout_durations: list[int] = []
             checkout_field_counts: dict[str, int] = {}
+            checkout_funnel = None
             if checkout_is_in_scope:
+                checkout_funnel = summarize_checkout_funnel(connection, events, start_at, end_at)
                 checkout_sessions = int(connection.execute(
                     select(func.count(func.distinct(events.c.session_id_hash)))
                     .where(*checkout_conditions, is_page_view)
@@ -1419,6 +1434,9 @@ class SiteAnalytics:
             },
             "checkout_insights": {
                 "in_scope": checkout_is_in_scope,
+                "funnel": checkout_funnel,
+                "conversion": _format_percentage(checkout_funnel["converted"], checkout_funnel["starts"])
+                if checkout_funnel and checkout_funnel["starts"] else None,
                 "sessions": checkout_sessions,
                 "session_percent": _format_percentage(checkout_sessions, int(sessions)),
                 "timed_sessions": len(checkout_durations),

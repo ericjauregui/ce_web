@@ -22,6 +22,7 @@ from domains.cart import (
     normalize_item_note,
 )
 from domains.catalog import products_by_code
+from domains.checkout_funnel import checkout_context
 from domains.emailing import OrderEmailDeliveryError
 from domains.emailing import build_order_csv
 from domains.order_email_delivery import email_worker_enabled, register_order_email_delivery, wake_order_email_worker
@@ -323,6 +324,7 @@ def register_cart_routes(
             status_code: int = 200,
             form_values: dict[str, str] | None = None,
             submission_error: str = "",
+            checkout_blocker: str = "",
         ):
             values = {
                 "name": "",
@@ -360,6 +362,7 @@ def register_cart_routes(
                 if not values.get("country"):
                     values["country"] = CHECKOUT_COUNTRY_LABELS_BY_KEY[resolved_country_key]
 
+            form_key = _checkout_idempotency_key(cart_data, notes_by_code)
             return render_template(
                 "checkout.html",
                 items=items,
@@ -371,7 +374,9 @@ def register_cart_routes(
                 subdivisions_by_country_key=CHECKOUT_SUBDIVISION_OPTIONS_BY_COUNTRY_KEY,
                 form_values=values,
                 submission_error=submission_error,
-                idempotency_key=_checkout_idempotency_key(cart_data, notes_by_code),
+                idempotency_key=form_key,
+                checkout_analytics_context=checkout_context(form_key),
+                checkout_blocker=checkout_blocker,
                 google_maps_places_api_key=checkout_google_maps_places_api_key,
             ), status_code
 
@@ -383,6 +388,7 @@ def register_cart_routes(
         if not submitted_key or not expected_key or not secrets.compare_digest(submitted_key, expected_key):
             return render_checkout_page(
                 status_code=400,
+                checkout_blocker="server-expired",
                 submission_error="This order form expired. Please review your cart and submit it again.",
             )
 
@@ -396,6 +402,7 @@ def register_cart_routes(
             except (DatabaseConfigurationError, OrderPersistenceError):
                 return render_checkout_page(
                     status_code=503,
+                    checkout_blocker="server-unavailable",
                     submission_error="We couldn't retrieve your saved order right now. Please try again shortly.",
                 )
 
@@ -452,6 +459,7 @@ def register_cart_routes(
                 return render_checkout_page(
                     status_code=409,
                     form_values=form_values,
+                    checkout_blocker="server-conflict",
                     submission_error="This order form was already used for different details. Please reload checkout and try again.",
                 )
             delivery_state = (
@@ -472,6 +480,7 @@ def register_cart_routes(
             return render_checkout_page(
                 status_code=400,
                 form_values=form_values,
+                checkout_blocker="server-cart" if not items else "server-details",
                 submission_error=(
                     "Please enter a valid email address."
                     if invalid_email
@@ -485,6 +494,7 @@ def register_cart_routes(
             return render_checkout_page(
                 status_code=400,
                 form_values=form_values,
+                checkout_blocker="server-cart",
                 submission_error="We couldn't validate the items in your order. Please review your cart and try again.",
             )
 
@@ -498,23 +508,27 @@ def register_cart_routes(
                 items=validated_items,
                 metadata={"source": "web_checkout"},
                 queue_email=worker_delivery,
+                checkout_analytics_context=checkout_context(submitted_key),
             )
         except IdempotencyConflictError:
             return render_checkout_page(
                 status_code=409,
                 form_values=form_values,
+                checkout_blocker="server-conflict",
                 submission_error="This order form was already used for different details. Please reload checkout and try again.",
             )
         except OrderValidationError:
             return render_checkout_page(
                 status_code=400,
                 form_values=form_values,
+                checkout_blocker="server-details",
                 submission_error="We couldn't validate this order. Please review the form and try again.",
             )
         except (DatabaseConfigurationError, OrderPersistenceError):
             return render_checkout_page(
                 status_code=503,
                 form_values=form_values,
+                checkout_blocker="server-unavailable",
                 submission_error="We couldn't save your order right now. Please try again shortly.",
             )
 

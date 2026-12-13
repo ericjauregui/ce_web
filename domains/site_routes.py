@@ -12,9 +12,10 @@ from typing import Any, Callable
 from urllib.parse import urlencode
 from uuid import UUID
 
-from flask import Flask, abort, g, redirect, render_template, request, send_file, url_for
+from flask import Flask, abort, g, redirect, render_template, request, send_file, session, url_for
 from sqlalchemy.exc import SQLAlchemyError
 
+from domains.checkout_funnel import STEPS, TARGET_PREFIX, checkout_context
 from domains.catalog import build_sections, find_product_by_code
 from domains.connect import (
     build_connect_vcard, connect_event_by_key, connect_whatsapp_url,
@@ -295,53 +296,65 @@ def register_site_routes(
         if not isinstance(payload, dict):
             return "", 400
         event_type = payload.get("event_type")
-        page_path = normalize_page_path(payload.get("page_path"))
-        context_value = payload.get("page_context")
-        page_context = normalize_page_context(context_value)
-        target_value = payload.get("click_target")
-        click_target = normalize_click_target(target_value) if target_value is not None else None
-        attribution_values = {
-            "referrer_host": payload.get("referrer_host"),
-            "utm_source": payload.get("utm_source"),
-            "utm_medium": payload.get("utm_medium"),
-            "utm_campaign": payload.get("utm_campaign"),
-        }
-        attribution = {
-            "referrer_host": normalize_referrer_host(attribution_values["referrer_host"]),
-            "utm_source": normalize_campaign_value(attribution_values["utm_source"]),
-            "utm_medium": normalize_campaign_value(attribution_values["utm_medium"]),
-            "utm_campaign": normalize_campaign_value(attribution_values["utm_campaign"]),
-        }
-        duration_seconds = payload.get("duration_seconds")
-        field_key = payload.get("field_key")
+        checkout_steps = None
+        if event_type == "checkout_funnel":
+            context = checkout_context(session.get("checkout_idempotency_key"))
+            steps = payload.get("checkout_steps")
+            if (
+                context is None or context != payload.get("checkout_context")
+                or not isinstance(steps, list) or not 1 <= len(steps) <= len(STEPS)
+                or any(not isinstance(step, str) or step not in STEPS for step in steps)
+            ):
+                return "", 400
+            checkout_steps = {"start", *steps}
+        else:
+            page_path = normalize_page_path(payload.get("page_path"))
+            context_value = payload.get("page_context")
+            page_context = normalize_page_context(context_value)
+            target_value = payload.get("click_target")
+            click_target = normalize_click_target(target_value) if target_value is not None else None
+            attribution_values = {
+                "referrer_host": payload.get("referrer_host"),
+                "utm_source": payload.get("utm_source"),
+                "utm_medium": payload.get("utm_medium"),
+                "utm_campaign": payload.get("utm_campaign"),
+            }
+            attribution = {
+                "referrer_host": normalize_referrer_host(attribution_values["referrer_host"]),
+                "utm_source": normalize_campaign_value(attribution_values["utm_source"]),
+                "utm_medium": normalize_campaign_value(attribution_values["utm_medium"]),
+                "utm_campaign": normalize_campaign_value(attribution_values["utm_campaign"]),
+            }
+            duration_seconds = payload.get("duration_seconds")
+            field_key = payload.get("field_key")
 
-        if (
-            not isinstance(event_type, str)
-            or event_type not in EVENT_TYPES
-            or page_path is None
-            or (context_value not in (None, "") and page_context is None)
-            or (event_type == "click" and click_target is None)
-            or (event_type != "click" and target_value is not None)
-            or (event_type != "page_view" and any(attribution.values()))
-            or (event_type == "page_duration" and (
-                page_path != "/checkout"
-                or not isinstance(duration_seconds, int)
-                or isinstance(duration_seconds, bool)
-                or not 1 <= duration_seconds <= 1800
-                or field_key is not None
-            ))
-            or (event_type != "page_duration" and duration_seconds is not None)
-            or (event_type == "checkout_field" and (
-                page_path != "/checkout"
-                or not isinstance(field_key, str)
-                or field_key not in {
-                    "name", "company", "phone", "email", "address_line_1",
-                    "address_line_2", "city", "state", "postal_code", "country",
-                }
-            ))
-            or (event_type != "checkout_field" and field_key is not None)
-        ):
-            return "", 400
+            if (
+                not isinstance(event_type, str)
+                or event_type not in EVENT_TYPES
+                or page_path is None
+                or (context_value not in (None, "") and page_context is None)
+                or (event_type == "click" and (click_target is None or click_target.startswith(TARGET_PREFIX)))
+                or (event_type != "click" and target_value is not None)
+                or (event_type != "page_view" and any(attribution.values()))
+                or (event_type == "page_duration" and (
+                    page_path != "/checkout"
+                    or not isinstance(duration_seconds, int)
+                    or isinstance(duration_seconds, bool)
+                    or not 1 <= duration_seconds <= 1800
+                    or field_key is not None
+                ))
+                or (event_type != "page_duration" and duration_seconds is not None)
+                or (event_type == "checkout_field" and (
+                    page_path != "/checkout"
+                    or not isinstance(field_key, str)
+                    or field_key not in {
+                        "name", "company", "phone", "email", "address_line_1",
+                        "address_line_2", "city", "state", "postal_code", "country",
+                    }
+                ))
+                or (event_type != "checkout_field" and field_key is not None)
+            ):
+                return "", 400
 
         try:
             with site_analytics_lock:
@@ -359,16 +372,19 @@ def register_site_routes(
                             engine=connect_store.engine if connect_store is not None else None
                         )
                         app.extensions["site_analytics"] = analytics
-            analytics.record(
-                session_hash=session_hash,
-                event_type=event_type,
-                page_path=page_path,
-                page_context=page_context,
-                click_target=click_target,
-                duration_seconds=duration_seconds,
-                field_key=field_key,
-                **attribution,
-            )
+            if checkout_steps is not None:
+                analytics.record_checkout_steps(session_hash, context, checkout_steps)
+            else:
+                analytics.record(
+                    session_hash=session_hash,
+                    event_type=event_type,
+                    page_path=page_path,
+                    page_context=page_context,
+                    click_target=click_target,
+                    duration_seconds=duration_seconds,
+                    field_key=field_key,
+                    **attribution,
+                )
         except DatabaseConfigurationError:
             g.site_analytics_outcome = "database_unconfigured"
             app.logger.debug("Site analytics is unavailable without database configuration")

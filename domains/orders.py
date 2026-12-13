@@ -512,12 +512,16 @@ class OrderRepository:
         items: Sequence[Mapping[str, Any]],
         metadata: Mapping[str, Any] | None = None,
         queue_email: bool = False,
+        checkout_analytics_context: str | None = None,
     ) -> CreateOrderResult:
         normalized_key = _clean_string(idempotency_key, field="idempotency key", maximum=200, required=True)
         if len(normalized_key) < 8:
             raise OrderValidationError("idempotency key is too short.")
         normalized_customer, normalized_items, normalized_metadata = _normalize_payload(customer, items, metadata)
         digest = _payload_hash(normalized_customer, normalized_items, normalized_metadata)
+        if checkout_analytics_context:
+            # Internal attribution does not participate in order retry identity.
+            normalized_metadata["checkout_analytics_context"] = checkout_analytics_context
 
         now = datetime.now(timezone.utc)
         record = OrderRecord(

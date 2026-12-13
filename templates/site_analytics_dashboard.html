@@ -324,9 +324,45 @@
 
     <section class="analytics-card" aria-labelledby="checkout-insights-title">
       <div class="analytics-section-heading">
-        <div><h2 id="checkout-insights-title">Checkout progress</h2><p>Time and non-empty fields, without entered values</p></div>
+        <div><h2 id="checkout-insights-title">Checkout progress</h2><p>Checkout starts, saved orders, and observed blockers</p></div>
       </div>
       {% if analytics.checkout_insights.in_scope %}
+      {% set funnel = analytics.checkout_insights.funnel %}
+      <div id="checkout-funnel">
+        <div class="analytics-status-grid">
+          <div data-funnel-label><span>Checkout starts</span><strong data-funnel-count>{{ '{:,}'.format(funnel.starts) }}</strong></div>
+          <div data-funnel-label><span>Starts that became orders</span><strong data-funnel-count>{{ '{:,}'.format(funnel.converted) }}</strong>{% if analytics.checkout_insights.conversion is not none %}<small>{{ analytics.checkout_insights.conversion }}% of tracked starts</small>{% endif %}</div>
+          <div data-funnel-label><span>Orders submitted in range</span><strong data-funnel-count>{{ '{:,}'.format(funnel.orders_in_range) }}</strong></div>
+        </div>
+        {% if funnel.starts %}
+        <h3 class="analytics-subheading">Where checkout stopped</h3>
+        <div class="analytics-table-wrap"><table class="analytics-table">
+          <thead><tr><th scope="col">Last observed step</th><th scope="col" class="analytics-number">Checkouts without an order</th></tr></thead>
+          <tbody>
+          {% for label, count in funnel.dropoffs %}
+            <tr data-funnel-label><td>{{ label }}</td><td data-funnel-count class="analytics-number">{{ '{:,}'.format(count) }}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table></div>
+        {% if funnel.blockers or funnel.attempted_without_reason %}
+        <h3 class="analytics-subheading">What blocked submission</h3>
+        <div class="analytics-table-wrap"><table class="analytics-table">
+          <thead><tr><th scope="col">Observed blocker</th><th scope="col" class="analytics-number">Checkouts without an order</th></tr></thead>
+          <tbody>
+          {% for label, count in funnel.blockers %}
+            <tr data-funnel-label><td>{{ label }}</td><td data-funnel-count class="analytics-number">{{ '{:,}'.format(count) }}</td></tr>
+          {% endfor %}
+          {% if funnel.attempted_without_reason %}
+            <tr data-funnel-label><td>No blocker recorded after submit</td><td data-funnel-count class="analytics-number">{{ '{:,}'.format(funnel.attempted_without_reason) }}</td></tr>
+          {% endif %}
+          </tbody>
+        </table></div>
+        <p class="analytics-small-note">A checkout can encounter more than one blocker.</p>
+        {% endif %}
+        <p class="analytics-small-note">When someone leaves without an observed blocker, their reason is unknown.</p>
+        {% else %}<p class="analytics-empty">No tracked checkout starts in this range. Saved orders can include earlier or untracked checkouts.</p>{% endif %}
+        <p class="analytics-small-note">Starts count tracked forms with items once per submission key. Matched orders may have been saved after the selected dates. Order totals use the actual submission date.</p>
+      </div>
       <div class="analytics-status-grid">
         <div><span>Checkout sessions</span><strong>{{ '{:,}'.format(analytics.checkout_insights.sessions) }}</strong><small>{{ analytics.checkout_insights.session_percent }}% of filtered sessions</small></div>
         <div><span>Average active time</span><strong>{{ analytics.checkout_insights.average_duration }}</strong><small>Median {{ analytics.checkout_insights.median_duration }}</small></div>

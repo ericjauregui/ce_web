@@ -168,6 +168,17 @@
   if (checkoutForm) {
     let activeSince = document.visibilityState === "hidden" ? null : performance.now();
     const recordedFields = new Set();
+    const checkoutContext = checkoutForm.dataset.checkoutContext;
+    let detailsObserved = false;
+    function trackCheckout(...steps) {
+      if (checkoutContext) {
+        send("checkout_funnel", null, { checkout_context: checkoutContext, checkout_steps: steps });
+      }
+    }
+    const serverBlocker = checkoutForm.dataset.checkoutBlocker;
+    trackCheckout(serverBlocker || "start");
+    checkoutForm.addEventListener("ce:checkout-blocked", (event) => trackCheckout(...event.detail));
+    checkoutForm.addEventListener("submit", () => trackCheckout("submit"), true);
     const checkoutFields = [
       ["name", '[name="name"]'],
       ["company", '[name="company"]'],
@@ -202,6 +213,10 @@
         const field = form.querySelector(selector);
         if (field instanceof HTMLInputElement && field.value.trim() && !recordedFields.has(fieldKey)) {
           recordedFields.add(fieldKey);
+          if (!detailsObserved) {
+            detailsObserved = true;
+            trackCheckout("details");
+          }
           send("checkout_field", null, { field_key: fieldKey });
         }
       });

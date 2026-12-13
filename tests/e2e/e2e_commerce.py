@@ -17,7 +17,7 @@ import logging
 import re
 import tempfile
 from contextlib import ExitStack
-from datetime import datetime, timezone
+from datetime import datetime, time, timedelta, timezone
 from email.policy import SMTP
 from pathlib import Path
 from unittest.mock import patch
@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 
 import app as webapp
 from domains import emailing
-from domains.orders import OrderItemRecord, OrderRecord, OrderRepository
+from domains.orders import OrderItemRecord, OrderPersistenceError, OrderRecord, OrderRepository
 from tests.e2e.common import BaseE2ETest
 from tests.e2e.page_title import TITLE_WIDTHS, assert_page_title_row, assert_page_top_gap
 
@@ -163,6 +163,71 @@ class CommerceE2ETests(BaseE2ETest):
             self.page.locator("#checkoutForm button[type='submit']").click()
         self.assertEqual(sent.value.status, 200)
         self.page.get_by_role("heading", name="Order Submitted", exact=True).wait_for()
+
+    def test_checkout_funnel_reconciles_saved_orders_and_observed_blockers(self) -> None:
+        from domains.site_analytics import PACIFIC_TIME, SiteAnalytics, site_analytics_events
+
+        analytics = SiteAnalytics(self.repository.engine)
+        analytics.create_schema_for_tests()
+        self._stack.enter_context(patch.dict(webapp.app.extensions, {"site_analytics": analytics}))
+        self.page.add_init_script("navigator.sendBeacon = () => false")
+        checkout = self.page.locator("#checkoutForm")
+        keys = []
+
+        def is_funnel_beacon(response, step=None):
+            if not response.url.endswith("/api/analytics/event"):
+                return False
+            event = response.request.post_data_json or {}
+            return event.get("event_type") == "checkout_funnel" and (
+                step is None or step in event.get("checkout_steps", [])
+            )
+
+        def open_checkout():
+            self.context.clear_cookies()
+            self._add_item(self.valid_code)
+            with self.page.expect_response(lambda r: is_funnel_beacon(r, "start")) as beacon:
+                self.goto("/checkout")
+            self.assertEqual(beacon.value.status, 204)
+            keys.append(checkout.locator('[name="idempotency_key"]').input_value())
+
+        open_checkout()
+        self.goto("/checkout")  # Reloading the same form does not create another start.
+        open_checkout()
+        with self.page.expect_response(lambda r: is_funnel_beacon(r, "details")):
+            checkout.locator('[name="name"]').fill("Synthetic abandoned shopper")
+        open_checkout()
+        with self.page.expect_response(lambda r: is_funnel_beacon(r, "client-required")):
+            checkout.locator('button[type="submit"]').click()
+        open_checkout()
+        payload = self._fill_checkout()
+        self._submit_checkout()
+        retry = self.context.request.post(f"{self.base_url}/checkout", form=payload)
+        self.assertEqual(retry.status, 200)
+        self.assertEqual(len(self.sent_messages), 1)
+        open_checkout()
+        self._fill_checkout()
+        with patch.object(self.repository, "create_order", side_effect=OrderPersistenceError("offline")):
+            with self.page.expect_response(lambda r: is_funnel_beacon(r, "server-unavailable")):
+                checkout.locator('button[type="submit"]').click()
+
+        yesterday = datetime.now(PACIFIC_TIME).date() - timedelta(days=1)
+        fixture_time = datetime.combine(yesterday, time(hour=12), tzinfo=PACIFIC_TIME).astimezone(timezone.utc)
+        with analytics.engine.begin() as connection:
+            connection.execute(site_analytics_events.update().values(occurred_at=fixture_time))
+            self.assertEqual(connection.scalar(select(func.count()).select_from(OrderRecord)), 1)
+        self.goto(f"/admin/analytics?unit=custom&date_from={yesterday}&date_to={yesterday}")
+        section = self.page.locator("#checkout-funnel")
+        for label, value in (
+            ("Checkout starts", 5), ("Starts that became orders", 1),
+            ("Orders submitted in range", 0), ("No details or submit observed", 1),
+            ("Details entered, no submit observed", 1), ("Submit attempted, no order", 2),
+            ("Required fields missing", 1), ("Order service unavailable", 1),
+        ):
+            row = section.locator("[data-funnel-label]", has_text=label)
+            self.assertEqual(row.locator("[data-funnel-count]").inner_text(), str(value), label)
+        html = self.page.content()
+        for private_value in (*keys, "Synthetic abandoned shopper", "buyer@example.test"):
+            self.assertNotIn(private_value, html)
 
     def test_cart_controls_preserve_browser_isolation_and_notes(self) -> None:
         unknown = self._post_json("/api/cart/add", {"code": "NOT_A_PRODUCT", "qty": 1})

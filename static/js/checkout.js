@@ -923,6 +923,12 @@
       !countryValid
     ) {
       event.preventDefault();
+      const blockers = [];
+      if (missingRequired) blockers.push("client-required");
+      if (!phoneValid) blockers.push("client-phone");
+      if (!emailValid) blockers.push("client-email");
+      if (!cityValid || !stateValid || !countryValid) blockers.push("client-location");
+      form.dispatchEvent(new CustomEvent("ce:checkout-blocked", { detail: blockers }));
       phoneCountryComboboxController.close();
       countryComboboxController.close();
       stateComboboxController.close();

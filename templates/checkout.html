@@ -29,7 +29,9 @@
     </div>
   {% else %}
     <div class="card bg-dark border-gold p-3 mt-4">
-      <form method="post" action="{{ url_for('checkout') }}" id="checkoutForm" novalidate>
+      <form method="post" action="{{ url_for('checkout') }}" id="checkoutForm" novalidate
+            data-checkout-context="{{ checkout_analytics_context or '' }}"
+            data-checkout-blocker="{{ checkout_blocker }}">
         <input type="hidden" name="idempotency_key" value="{{ idempotency_key }}">
         <p class="text-gold-70 small mb-3"><i>*Required Fields</i></p>
         <div class="row g-3">
