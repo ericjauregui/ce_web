@@ -33,8 +33,13 @@ max_batch_size = 100
 max_batch_timeout = 10
 dead_letter_queue = "ce-site-status-dead-letter"
 
-[observability]
+[observability.logs]
 enabled = true
+invocation_logs = true
+persist = true
+
+[observability.traces]
+enabled = false
 
 [observability.issues]
 enabled = true
