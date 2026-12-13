@@ -229,6 +229,24 @@ class CommerceE2ETests(BaseE2ETest):
         for private_value in (*keys, "Synthetic abandoned shopper", "buyer@example.test"):
             self.assertNotIn(private_value, html)
 
+        card = self.page.get_by_role("region", name="Checkout progress")
+        for width in (1280, 390):
+            self.page.set_viewport_size({"width": width, "height": 900})
+            with self.subTest(viewport=width):
+                bounds = card.bounding_box()
+                grid = card.locator("..").bounding_box()
+                self.assertAlmostEqual(bounds["x"], grid["x"], delta=1)
+                self.assertAlmostEqual(bounds["width"], grid["width"], delta=1)
+                tiles = section.locator("div[data-funnel-label]")
+                positions = [tiles.nth(index).bounding_box() for index in range(3)]
+                if width == 1280:
+                    self.assertAlmostEqual(positions[0]["y"], positions[2]["y"], delta=1)
+                else:
+                    self.assertLess(positions[0]["y"], positions[1]["y"])
+                    self.assertLess(positions[1]["y"], positions[2]["y"])
+                card.screenshot(path=str(self._artifact_dir() / f"checkout-progress-{width}.png"),
+                                animations="disabled")
+
     def test_cart_controls_preserve_browser_isolation_and_notes(self) -> None:
         unknown = self._post_json("/api/cart/add", {"code": "NOT_A_PRODUCT", "qty": 1})
         self.assertEqual(unknown.status, 400)

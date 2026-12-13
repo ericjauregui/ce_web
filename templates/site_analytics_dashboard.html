@@ -322,14 +322,14 @@
       <p class="analytics-empty">This report covers only HTML GET responses with status 200 or 404. It does not include POST attempts, other response types or statuses, query parameters, or requests blocked before reaching the site.</p>
     </details>
 
-    <section class="analytics-card" aria-labelledby="checkout-insights-title">
+    <section class="analytics-card analytics-checkout" aria-labelledby="checkout-insights-title">
       <div class="analytics-section-heading">
         <div><h2 id="checkout-insights-title">Checkout progress</h2><p>Checkout starts, saved orders, and observed blockers</p></div>
       </div>
       {% if analytics.checkout_insights.in_scope %}
       {% set funnel = analytics.checkout_insights.funnel %}
       <div id="checkout-funnel">
-        <div class="analytics-status-grid">
+        <div class="analytics-status-grid analytics-funnel-metrics">
           <div data-funnel-label><span>Checkout starts</span><strong data-funnel-count>{{ '{:,}'.format(funnel.starts) }}</strong></div>
           <div data-funnel-label><span>Starts that became orders</span><strong data-funnel-count>{{ '{:,}'.format(funnel.converted) }}</strong>{% if analytics.checkout_insights.conversion is not none %}<small>{{ analytics.checkout_insights.conversion }}% of tracked starts</small>{% endif %}</div>
           <div data-funnel-label><span>Orders submitted in range</span><strong data-funnel-count>{{ '{:,}'.format(funnel.orders_in_range) }}</strong></div>

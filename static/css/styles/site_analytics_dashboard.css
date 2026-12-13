@@ -419,6 +419,10 @@
   gap: 1rem;
 }
 
+.analytics-checkout {
+  grid-column: 1 / -1;
+}
+
 .analytics-paths {
   margin-top: 1rem;
 }
@@ -510,6 +514,10 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.7rem;
+}
+
+.analytics-funnel-metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .analytics-status-grid > div {
@@ -811,6 +819,10 @@
 }
 
 @media (max-width: 480px) {
+  .analytics-funnel-metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .analytics-x-label--hour:not(.analytics-x-label--hour-mobile) {
     display: none;
   }
