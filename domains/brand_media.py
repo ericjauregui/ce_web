@@ -303,7 +303,7 @@ def bundle():
     keys = request.form.getlist("key")
     if not 1 <= len(keys) <= BATCH or len(set(keys)) != len(keys):
         abort(400)
-    archive = ZipStream()
+    archive = ZipStream(sized=True)
     names = set()
     with lock:
         for key in keys:
@@ -317,7 +317,10 @@ def bundle():
     return Response(
         archive,
         mimetype="application/zip",
-        headers={"Content-Disposition": "attachment; filename=California-Earrings.zip"},
+        headers={
+            "Content-Disposition": "attachment; filename=California-Earrings.zip",
+            "Content-Length": str(len(archive)),
+        },
     )
 
 

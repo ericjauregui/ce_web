@@ -12,6 +12,14 @@ class BrandingTests(BaseE2ETest):
     def test_single_mobile_export(self):
         page = self.page
         page.set_viewport_size({"width": 375, "height": 667})
+        page.add_init_script(
+            """(() => {
+            Object.defineProperty(navigator, 'canShare', {value: () => true});
+            Object.defineProperty(navigator, 'share', {value: async ({files}) => {
+                window.sharedName = files[0].name;
+            }});
+        })()"""
+        )
         self.goto("/tools/brand-media")
         self.assertEqual(page.locator("summary").inner_text(), "Add to Home Screen")
         self.assertNotIn("Temporary files expire", page.locator("body").inner_text())
@@ -40,9 +48,13 @@ class BrandingTests(BaseE2ETest):
             sample = Path(folder) / "ring.png"
             Image.new("RGB", (540, 960), "#746459").save(sample)
             page.locator("#files").set_input_files(sample)
+            self.assertEqual(page.locator("#run.nudge").count(), 1)
             page.locator("#run").click()
             download = page.locator("#actions a")
             download.wait_for()
+            page.locator("#share.nudge").click()
+            self.assertEqual(page.evaluate("window.sharedName"), "ring_branded.png")
+            self.assertEqual(page.locator("#actions a.nudge").count(), 0)
             self.assertFalse(page.locator("#zip").is_visible())
             self.assertTrue(
                 page.evaluate(
@@ -56,6 +68,7 @@ class BrandingTests(BaseE2ETest):
             )
             with page.expect_download() as saved:
                 download.click()
+            page.locator('#actions a[data-progress="100%"]').wait_for()
             self.assertEqual(saved.value.suggested_filename, "ring_branded.png")
             with Image.open(saved.value.path()) as out:
                 self.assertEqual(out.size, (540, 960))

@@ -7,6 +7,110 @@ let items = [], selected, original, running = false, previewURL, sharing, genera
 const mib = bytes => bytes < 104858 ? Math.ceil(bytes / 1024) + " KiB" : (bytes / 1048576).toFixed(1) + " MiB";
 
 const list = $("list");
+function nudge(button) {
+  button.classList.remove("nudge");
+  void button.offsetWidth; // Restart even on two quick selections.
+  button.classList.add("nudge");
+}
+
+function meter(button) {
+  button.setAttribute("aria-busy", "true");
+  function update(percent) {
+    button.dataset.progress = percent + "%";
+    button.style.setProperty("--fill", String(percent / 100));
+  }
+  function reset() {
+    button.removeAttribute("aria-busy");
+    delete button.dataset.progress;
+    button.style.removeProperty("--fill");
+  }
+  update(0);
+  return {
+    update, reset,
+    finish() {
+      update(100);
+      setTimeout(reset, 1200);
+    }
+  };
+}
+
+// The preview already owns a complete blob. Preserve the native click and
+// user gesture, especially on Safari, without downloading the export twice.
+const save = $("actions").querySelector("a");
+save.onclick = event => {
+  if (save.hasAttribute("aria-busy")) return event.preventDefault();
+  const progress = meter(save);
+  requestAnimationFrame(() => requestAnimationFrame(progress.finish));
+};
+
+function downloadFile(event, item) {
+  const source = event.currentTarget;
+  const button = source.querySelector("button");
+  if (button.hasAttribute("aria-busy")) return event.preventDefault();
+  const bytes = item ? item.result.bytes : items.reduce((sum, i) =>
+    sum + (i.state === "ready" ? i.result.bytes : 0), 0);
+  // Leave oversized archives streaming directly to the browser's disk writer.
+  if (bytes > +limits.video) {
+    $("notice").textContent = "Check your browser’s Downloads for large file progress.";
+    return;
+  }
+  event.preventDefault();
+  const name = item ? item.result.name : "California-Earrings.zip";
+  const progress = meter(button);
+  $("notice").textContent = "";
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", source.action);
+  xhr.responseType = "blob";
+  xhr.onprogress = e => {
+    const total = (e.lengthComputable && e.total) || bytes;
+    progress.update(Math.min(99, Math.floor(e.loaded * 100 / total)));
+  };
+  function failed() {
+    progress.reset();
+    $("notice").textContent = xhr.status === 404 ? "Export expired. Brand again." : "Download failed. Try again.";
+  }
+  xhr.onerror = xhr.onabort = failed;
+  xhr.onload = () => {
+    if (xhr.status !== 200 || !xhr.response?.size) return failed();
+    const link = document.createElement("a");
+    link.download = name;
+    link.href = URL.createObjectURL(xhr.response);
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    progress.finish();
+  };
+  xhr.send(new URLSearchParams(new FormData(source)));
+}
+form.onsubmit = event => downloadFile(event);
+
+async function shareItem(item) {
+  if (selected !== item || !sharing) {
+    item.share.disabled = true;
+    item.share.textContent = "Loading…";
+    await preview(item);
+    item.share.disabled = false;
+    item.share.textContent = "Share";
+    if (selected !== item) return;
+    if (!sharing || !item.shareable) {
+      $("notice").textContent = "Can't share this file. Try Download.";
+      return;
+    }
+    // A large video can outlast Safari's transient user activation.
+    if (navigator.userActivation?.isActive === false) {
+      item.share.textContent = "Tap Share";
+      nudge(item.share);
+      return;
+    }
+  }
+  item.share.textContent = "Share";
+  try { await navigator.share(sharing); }
+  catch (e) {
+    if (e.name !== "AbortError") $("notice").textContent = "Download first, then share from Files.";
+  }
+}
+
 function updateScrollHint() {
   const remaining = list.scrollHeight - list.clientHeight - Math.max(0, list.scrollTop);
   $("more-files").hidden = !list.clientHeight || remaining <= 1;
@@ -40,6 +144,7 @@ function refresh() {
     i.row.dataset.state = i.state;
     i.status.textContent = [i.file.name.split(".").pop().toUpperCase(), mib(i.file.size), i.error || i.state,
       i.result?.size?.join(" × ")].filter(Boolean).join(" · ");
+    i.share.hidden = i.state !== "ready" || !i.shareable;
     i.download.hidden = i.state !== "ready";
     i.download.elements.key.value = i.state === "ready" ? i.key : "";
     i.retry.hidden = i.state !== "failed";
@@ -59,6 +164,7 @@ async function request(path, options) {
 
 async function preview(item, before = false) {
   const version = ++generation;
+  if (selected?.share && !selected.share.disabled) selected.share.textContent = "Share";
   selected = item;
   original = before || item?.state !== "ready";
   $("compare").disabled = true;
@@ -88,9 +194,11 @@ async function preview(item, before = false) {
     const {size, name} = item.result;
     const format = name.endsWith(".jpg") ? "SDR JPEG · " : "";
     $("caption").textContent = "Branded · " + format + size.join(" × ") + " px · Original resolution";
-    Object.assign($("actions").querySelector("a"), {href:previewURL, download:name});
+    Object.assign(save, {href:previewURL, download:name});
     sharing = {files:[new File([blob], name, {type:blob.type})]};
-    $("share").hidden = !navigator.canShare?.(sharing);
+    item.shareable = !!navigator.share && !!navigator.canShare?.(sharing);
+    item.share.hidden = $("share").hidden = !item.shareable;
+    if (item.shareable) nudge($("share"));
     $("actions").hidden = false;
   } catch (e) {
     if (version === generation) $("frame").textContent = e.message;
@@ -121,12 +229,19 @@ function add(files) {
     download.innerHTML = '<input type="hidden" name="key"><button class="primary">Download</button>';
     download.querySelector("button").setAttribute("aria-label", "Download " + file.name);
     item.download = download;
-    row.append(download);
+    download.onsubmit = event => downloadFile(event, item);
+    item.share = document.createElement("button");
+    item.share.className = "row-share";
+    item.share.textContent = "Share";
+    item.share.setAttribute("aria-label", "Share " + file.name);
+    item.share.onclick = () => shareItem(item);
+    row.append(download, item.share);
     $("rows").append(row);
     items.push(item);
   }
   if (!selected && items.length) preview(items[0]);
   refresh();
+  if (files.length && !$("run").disabled) nudge($("run"));
 }
 
 function discard(i) {
@@ -159,6 +274,11 @@ async function processFile(i) {
       i.state = i.result.state;
       if (i.state === "failed") throw new Error(i.result.error);
       if (i.state === "ready") {
+        if (!items.includes(i)) return;
+        const type = i.video ? "video/mp4" : "image/" + i.result.name.split(".").pop().replace("jpg", "jpeg");
+        i.shareable = !!navigator.share && !!navigator.canShare?.({files:[new File([" "], i.result.name, {type})]});
+        refresh();
+        if (i.shareable && items.length > 1) nudge(i.share);
         if (selected === i || selected?.state === "failed") preview(i);
         break;
       }
@@ -220,10 +340,7 @@ $("clear").onclick = () => {
   preview(null);
   refresh();
 };
-$("share").onclick = async () => {
-  try { await navigator.share(sharing); }
-  catch (e) { if (e.name !== "AbortError") $("caption").textContent = "Download first, then share from Files."; }
-};
+$("share").onclick = () => shareItem(selected);
 for (const control of [$("scale"), $("intensity")]) {
   control.onchange = () => {
     for (const i of items) if (i.state === "ready") { discard(i); i.key = null; i.state = "queued"; }
