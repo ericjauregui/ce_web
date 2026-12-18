@@ -4,7 +4,10 @@ compatibility_date = "2026-12-02"
 workers_dev = true
 preview_urls = false
 
-routes = ["californiaearrings.com/*", "www.californiaearrings.com/*"]
+routes = [
+  { pattern = "californiaearrings.com/*", zone_name = "californiaearrings.com" },
+  { pattern = "www.californiaearrings.com/*", zone_name = "californiaearrings.com" },
+]
 
 [build]
 command = "python3 build_asset_versions.py"
@@ -27,11 +30,8 @@ html_handling = "none"
 binding = "SITE_STATUS_QUEUE"
 queue = "ce-site-status"
 
-[[queues.consumers]]
-queue = "ce-site-status"
-max_batch_size = 100
-max_batch_timeout = 10
-dead_letter_queue = "ce-site-status-dead-letter"
+# The ce-site-status consumer is managed in Cloudflare Queues.
+# Keep batches of 100, timeout 10s and DLQ ce-site-status-dead-letter.
 
 [observability.logs]
 enabled = true
@@ -53,6 +53,7 @@ binding = "WORKER_VERSION"
 [[services]]
 binding = "PUBLIC_MEDIA"
 service = "ce-media"
+environment = "production"
 
 [[containers]]
 class_name = "Storefront"
