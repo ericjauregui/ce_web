@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101112">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Media Branding Studio · California Earrings</title>
+<link rel="apple-touch-icon" href="/static/studio/icon-180.png">
+<link rel="manifest" href="/static/studio/manifest.webmanifest">
+<link rel="stylesheet" href="/static/studio/studio.css">
+<script defer src="/static/studio/studio.js"></script>
+</head>
+<body data-batch="{{ batch }}" data-image="{{ image }}" data-video="{{ video }}" data-chunk="{{ chunk }}">
+<header><img src="/static/assets/ce_logo_full.png" width="160" alt="California Earrings">
+<details><summary>Add to Home Screen</summary><p>In Safari, tap Share → Add to Home Screen. To save an export, tap Share → Save Image or Save Video. If unavailable, download it and share from Files.</p></details></header>
+<main>
+<h1>Media Branding Studio</h1>
+<p>Overlay the California Earrings logo, website and Instagram handle at the original resolution.</p>
+<div class="grid">
+<section>
+<label id="drop">
+<input id="files" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.mp4,.mov,image/jpeg,image/png,image/webp,video/mp4,video/quicktime">
+<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 16V3m-6 6 6-6 6 6M4 15v5h16v-5"/></svg>
+<strong>Choose photos or videos</strong>
+<span>or drop up to {{ batch }} files here</span>
+</label>
+<div class="options">
+<label>Gradient<select id="intensity"><option>Subtle</option><option selected>Standard</option><option>Strong</option></select></label>
+<label>Brand size<select id="scale"><option>Small</option><option selected>Standard</option><option>Large</option></select></label>
+</div>
+<button class="primary" id="run" disabled>Brand files</button>
+<p id="estimate"></p>
+<p id="notice" role="status"></p>
+<div class="bar"><strong id="count">No files selected</strong><button id="clear" disabled>Clear all</button></div>
+<div id="list"></div>
+<form method="post" action="/api/brand-media/jobs/zip" hidden><button class="primary" id="zip">Download ZIP</button></form>
+</section>
+<section id="preview">
+<div class="bar"><strong id="title">Preview</strong><button id="compare" disabled>Show original</button></div>
+<div class="bar" id="actions" hidden><a class="primary" download>Download</a><button class="primary" id="share">Share</button></div>
+<div id="frame"><img class="empty" src="/static/assets/ce_logo_shape.png" alt=""><span>Select a file to preview</span></div>
+<p id="caption"></p>
+<p>Social app controls may cover the bottom line.</p>
+</section>
+</div>
+</main>
+</body></html>

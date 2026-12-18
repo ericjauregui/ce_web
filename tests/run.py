@@ -449,7 +449,7 @@ def run_parallel(args: argparse.Namespace) -> int:
 
 def _source_fingerprint() -> str:
     digest = hashlib.sha256()
-    roots = [ROOT / "app.py", ROOT / "domains", ROOT / "templates", ROOT / "catalog", ROOT / "tests", ROOT / "static" / "js", ROOT / "static" / "css"]
+    roots = [ROOT / "app.py", ROOT / "domains", ROOT / "templates", ROOT / "catalog", ROOT / "tests", ROOT / "static" / "js", ROOT / "static" / "css", ROOT / "static" / "studio"]
     source_paths = []
     for root in roots:
         source_paths.extend([root] if root.is_file() else root.rglob("*"))

@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import create_engine, select
 from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import QueuePool
 
 import app as webapp
 from domains.connect_analytics import ConnectAnalytics, connect_event_counts
@@ -33,7 +33,8 @@ class SiteAnalyticsDashboardE2ETests(BaseE2ETest):
         engine = create_engine(
             "sqlite+pysqlite:///:memory:",
             connect_args={"check_same_thread": False},
-            poolclass=StaticPool,
+            # Concurrent browser beacons must take turns using the single in-memory database.
+            poolclass=QueuePool, pool_size=1, max_overflow=0,
         )
         self.analytics = SiteAnalytics(engine)
         self.analytics.create_schema_for_tests()

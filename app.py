@@ -344,6 +344,10 @@ register_cart_routes(
     canonical_base_url=_canonical_base_url,
 )
 
+if not cloudflare_proxy:
+    from domains.brand_media import studio
+    app.register_blueprint(studio)
+
 install_rate_limiting(app)
 if cloudflare_proxy:
     refresh_website_reels()

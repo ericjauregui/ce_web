@@ -31,6 +31,10 @@ function authorized(request, expected) {
   return provided.length === required.length && crypto.subtle.timingSafeEqual(provided, required);
 }
 
+function isStudio(path) {
+  return path === "/tools/brand-media" || path.startsWith("/api/brand-media/");
+}
+
 function storefront(env) {
   return env.STOREFRONT.getByName(env.WORKER_VERSION.id);
 }
@@ -78,6 +82,39 @@ export class Storefront extends DurableObject {
   starting;
   ready = false;
 
+  // The dedicated quota object survives container idle shutdowns and releases.
+  // Keep only keyed address digests and start times, never media or job keys.
+  async reserveUpload(address) {
+    const encoder = new TextEncoder();
+    const key = await crypto.subtle.importKey("raw", encoder.encode(this.env.SECRET_KEY),
+      { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const client = await crypto.subtle.sign("HMAC", key, encoder.encode("studio/" + address));
+    const { sql } = this.ctx.storage;
+    sql.exec("CREATE TABLE IF NOT EXISTS starts (client BLOB, at INTEGER)");
+    sql.exec("CREATE INDEX IF NOT EXISTS by_time ON starts(at)");
+    sql.exec("CREATE INDEX IF NOT EXISTS by_client ON starts(client, at)");
+    const now = Date.now();
+    sql.exec("DELETE FROM starts WHERE at <= ?", now - 86400000);
+    const { day, hour } = sql.exec(
+      "SELECT count(*) AS day, count(CASE WHEN at > ? THEN 1 END) AS hour FROM starts WHERE client = ?",
+      now - 3600000, client).one();
+    if (hour >= Number(this.env.BRAND_HOUR || 100) || day >= Number(this.env.BRAND_DAY || 500)
+        || sql.exec("SELECT count(*) AS n FROM starts").one().n >= Number(this.env.BRAND_GLOBAL_DAY || 5000)) {
+      return false;
+    }
+    sql.exec("INSERT INTO starts VALUES (?, ?)", client, now);
+    if (await this.ctx.storage.getAlarm() === null) {
+      await this.ctx.storage.setAlarm(now + 86400000);
+    }
+    return true;
+  }
+
+  async alarm() {
+    this.ctx.storage.sql.exec("DELETE FROM starts WHERE at <= ?", Date.now() - 86400000);
+    const { oldest } = this.ctx.storage.sql.exec("SELECT min(at) AS oldest FROM starts").one();
+    if (oldest !== null) await this.ctx.storage.setAlarm(oldest + 86400000);
+  }
+
   async recordVisit() {
     await this.ctx.storage.put("lastVisit", Date.now());
   }
@@ -91,7 +128,7 @@ export class Storefront extends DurableObject {
     const container = this.ctx.container;
     if (!container.running) this.ready = false;
     if (!this.ready) {
-      this.starting ??= this.startAndWait(container).finally(() => { this.starting = undefined; });
+      this.starting ??= this.startAndWait(container, new URL(request.url).pathname).finally(() => { this.starting = undefined; });
       await this.starting;
     }
     const url = new URL(request.url);
@@ -102,14 +139,18 @@ export class Storefront extends DurableObject {
     return container.getTcpPort(PORT).fetch(forwarded);
   }
 
-  async startAndWait(container) {
+  async startAndWait(container, path) {
     if (!container.running) {
       const { env } = this;
+      const studio = isStudio(path);
       container.start({
         image: container.images.storefront,
-        instance: "basic",
-        enableInternet: true,
-        env: {
+        instance: studio ? "standard-2" : "basic",
+        enableInternet: !studio,
+        env: studio ? {
+          ...Object.fromEntries(Object.entries(env).filter(([k, v]) => k.startsWith("BRAND_") && typeof v === "string")),
+          BRAND_STUDIO: "1", STOREFRONT_PROXY: "cloudflare",
+        } : {
           DATABASE_URL: env.DATABASE_URL,
           SECRET_KEY: env.SECRET_KEY,
           STOREFRONT_PROXY: "cloudflare",
@@ -192,6 +233,18 @@ export default {
           return result;
         }
         await video?.body?.cancel();
+      }
+      if (isStudio(url.pathname)) {
+        if (url.pathname === "/api/brand-media/jobs" && request.method === "POST") {
+          const quotas = env.STOREFRONT.getByName("studio-upload-quotas");
+          if (!await quotas.reserveUpload(request.headers.get("CF-Connecting-IP") || "unknown")) {
+            return privateResponse(JSON.stringify({error: "Upload allowance reached. Try again later."}),
+              429, {"Content-Type": "application/json"});
+          }
+        }
+        forwarded.headers.delete("Cookie");
+        forwarded.headers.delete("Authorization");
+        return await env.STOREFRONT.getByName("studio-" + env.WORKER_VERSION.id).fetch(forwarded);
       }
       const response = await staticResponse(request, env, url) ?? await storefront(env).fetch(forwarded);
       const result = new Response(response.body, response);

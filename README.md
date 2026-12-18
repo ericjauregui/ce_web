@@ -318,3 +318,90 @@ requests populate any missing entries. Changes published through the asset-gener
 scripts (which update file timestamps and manifests) invalidate the cache automatically.
 URL caches also separate different static URL/mount prefixes. No new service, database
 cache, environment setting, or frontend change is required.
+
+## Media Branding Studio
+
+Open `/tools/brand-media` directly. The page is public and unlinked. In iPhone
+Safari choose Share → Add to Home Screen. Select original files, choose the
+gradient and brand size, then tap **Brand files**. Select a row to compare
+the original with the encoded result. Download individually or use the ZIP once two or more files are ready.
+On supported phones use Share → Save Image or Save Video. Otherwise download
+and share from Files. Keep the tab open, especially for batches. Large files
+need enough free browser memory for the selected preview and Share Sheet.
+
+### Local development and verification
+
+Install FFmpeg and ffprobe with libx264 support. Use one Flask process with
+`STOREFRONT_PROXY` unset. No cloud account or storage bucket is required.
+
+```sh
+uv sync --extra dev --frozen
+SECRET_KEY=local-only SESSION_COOKIE_SECURE=false uv run flask --app app run --no-reload
+# From another terminal
+uv run python -m playwright install chromium webkit
+UV_CACHE_DIR=/tmp/ce-web-uv-cache uv run python -m tests.run e2e
+UV_CACHE_DIR=/tmp/ce-web-uv-cache uv run python -m tests.verify_e2e_artifacts --check-source
+uv run python -m tests.run e2e --browser webkit --test tests.e2e.e2e_brand_media.BrandingTests.test_mixed_mobile_batch --artifacts-dir /tmp/ce-studio-webkit
+uv run python -m tests.verify_e2e_artifacts --artifacts-dir /tmp/ce-studio-webkit
+```
+
+The WebKit mobile journey generates local fixtures, includes a broken PNG,
+switches previews, downloads the ZIP and inspects its contents with Pillow
+and ffprobe. Browser emulation does not cover physical iPhone installation,
+Photos permissions, or social-app acceptance.
+
+| Synthetic input | Branded output |
+| --- | --- |
+| PNG 1080×1920, 1080×1080, 1920×1080 | PNG at each original size |
+| PNG 128×96 and 3840×2160 | PNG 128×96 and 3840×2160 |
+| Transparent WebP 401×503 | Lossless WebP 401×503 |
+| JPEG 640×480, EXIF 6 | Upright JPEG 480×640 |
+| Silent H.264 MP4 640×360 at 24 fps | Silent H.264 MP4 640×360, 24 frames in 1 s |
+| H.264 MOV 640×360, 90° rotation, PCM audio | Upright H.264 MP4 360×640, 24 frames in 1 s, AAC |
+
+The official transparent logo, Lato and Instagram artwork are rendered into
+a full-frame RGBA overlay. Images must be at least 96 px on both sides,
+single-frame, up to 25 MP. Video requires square pixels, even sides, H.264
+or HEVC, SDR 8-bit 4:2:0, up to 9 MP, 300 seconds and 18,000 frames. Export
+HDR phone recordings as SDR and HEIC photos as JPEG first. Videos use CRF
+18 with the first audio track copied for AAC or converted to AAC. Outputs
+can differ in size and compression quality. Encoding times out at ten minutes.
+If an export exceeds the video size cap, use a shorter clip.
+
+### Hosting, limits and rollback
+
+The storefront Worker routes the page and `/api/brand-media/` to a separate
+version-specific container with outbound internet disabled and no storefront
+credentials. Static assets use the existing asset binding. Uploads use 4 MiB
+chunks and random job keys in headers or ZIP form bodies. Exclude these
+routes from edge caching, third-party analytics and request-body logging.
+A separate Durable Object counts POST attempts to `/api/brand-media/jobs`
+across restarts using keyed IP digests and timestamps for 24 hours. Use
+Cloudflare WAF rules to challenge suspicious job creation bursts. Avoid challenging chunk uploads or status polls.
+
+Use the [storefront release and rollback procedure](docs/cloudflare-hosting.md).
+Build locally with `docker build -t ce-studio:local .`. Keep one Gunicorn
+process for the studio. No database migrations, R2 configuration, reel sync
+or TV changes are needed. Before wider use check the private response headers,
+a mixed upload, native iPhone sharing and the public catalog on the target host.
+
+Set these positive integer Worker variables to override the defaults.
+
+| Variable | Default | Meaning |
+| --- | ---: | --- |
+| BRAND_HOUR / BRAND_DAY | 100 / 500 | File starts per client IP in rolling windows |
+| BRAND_GLOBAL_DAY | 5000 | Total daily start attempts |
+| BRAND_BATCH | 50 | Picker and ZIP file count |
+| BRAND_IMAGE_MIB / BRAND_VIDEO_MIB | 1024 / 1024 | Input limits and video export cap |
+| BRAND_VIDEOS_PER_IP | 3 | Active video uploads and jobs per IP |
+| BRAND_WORKERS / BRAND_QUEUE | 1 / 50 | Parallel encoders and total active jobs |
+| BRAND_SPOOL_MIB | 4096 | Combined reservations and completed files |
+| BRAND_TTL_SECONDS | 86400 | Maximum retention, capped at 24 hours |
+
+The server counts one file per start, including retries. Only local development counters reset on restart. Scratch files are removed after processing. Abandoned uploads
+expire after 30 minutes or earlier if TTL is shorter. Expired keys stop working
+immediately and cleanup runs every five seconds. **Clear all** invalidates
+keys and removes exports, allowing active encodes to finish cleanup. Idle
+shutdown (15 minutes), a restart or a deployment can end access sooner.
+If an export expires, select the original again. For queue or storage errors
+save completed files, clear them, then retry with a smaller batch.
