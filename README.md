@@ -387,6 +387,12 @@ process for the studio. No database migrations, R2 configuration, reel sync
 or TV changes are needed. Before wider use check the private response headers,
 a mixed upload, native iPhone sharing and the public catalog on the target host.
 
+The studio uses a separate standard-4 container. The browser starts up to
+four files concurrently, including up to three videos per IP. As each export
+finishes, another file starts. Each file still uploads its own chunks in
+order. One Gunicorn process owns the spool and four background threads
+run the jobs. The storefront remains on its own basic container.
+
 Set these positive integer Worker variables to override the defaults.
 
 | Variable | Default | Meaning |
@@ -396,8 +402,8 @@ Set these positive integer Worker variables to override the defaults.
 | BRAND_BATCH | 50 | Picker and ZIP file count |
 | BRAND_IMAGE_MIB / BRAND_VIDEO_MIB | 1024 / 1024 | Input limits and video export cap |
 | BRAND_VIDEOS_PER_IP | 3 | Active video uploads and jobs per IP |
-| BRAND_WORKERS / BRAND_QUEUE | 1 / 50 | Parallel encoders and total active jobs |
-| BRAND_SPOOL_MIB | 4096 | Combined reservations and completed files |
+| BRAND_WORKERS / BRAND_QUEUE | 4 / 50 | Parallel files (maximum four) and total active jobs |
+| BRAND_SPOOL_MIB | 12288 | Combined reservations and completed files |
 | BRAND_TTL_SECONDS | 86400 | Maximum retention, capped at 24 hours |
 
 The server counts one file per start, including retries. Only local development counters reset on restart. Scratch files are removed after processing. Abandoned uploads

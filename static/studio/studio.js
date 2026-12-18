@@ -133,50 +133,77 @@ function discard(i) {
   if (i.key) fetch(api, {method:"DELETE", headers:{"X-Job":i.key}}).catch(() => {});
 }
 
+async function processFile(i) {
+  discard(i);
+  i.key = i.result = null;
+  i.error = "";
+  i.state = "uploading";
+  refresh();
+  try {
+    const {file, video} = i;
+    if (!/\.(jpe?g|webp|png|mp4|mov)$/i.test(file.name)) throw new Error("Unsupported file type");
+    if (!file.size || file.size > +(video ? limits.video : limits.image)) throw new Error("Empty or oversized file");
+    const {key} = await request("", {method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({name:file.name, bytes:file.size, video,
+        scale:$("scale").selectedIndex, intensity:$("intensity").selectedIndex})});
+    i.key = key;
+    if (!items.includes(i)) { discard(i); return; }
+    const headers = {"X-Job":key};
+    for (let pos = 0; pos < file.size; pos += +limits.chunk) {
+      if (!items.includes(i)) return;
+      await request("", {method:"PUT", headers:{...headers,"X-Offset":String(pos)},
+        body:file.slice(pos, pos + +limits.chunk)});
+    }
+    while (items.includes(i)) {
+      i.result = await request("", {headers});
+      i.state = i.result.state;
+      if (i.state === "failed") throw new Error(i.result.error);
+      if (i.state === "ready") {
+        if (selected === i || selected?.state === "failed") preview(i);
+        break;
+      }
+      refresh();
+      await new Promise(resolve => setTimeout(resolve, 800));
+    }
+  } catch (e) {
+    i.state = "failed";
+    i.error = e.message;
+    if (selected === i) {
+      const ready = items.find(item => item.state === "ready");
+      if (ready) preview(ready);
+    }
+  }
+  refresh();
+}
+
 async function run(batch) {
+  if (running) return;
   running = true;
   refresh();
-  for (const i of batch) {
-    if (!items.includes(i)) break;
-    discard(i);
-    i.key = i.result = null;
-    i.error = "";
-    i.state = "uploading";
-    refresh();
-    try {
-      const {file, video} = i;
-      if (!/\.(jpe?g|webp|png|mp4|mov)$/i.test(file.name)) throw new Error("Unsupported file type");
-      if (!file.size || file.size > +(video ? limits.video : limits.image)) throw new Error("Empty or oversized file");
-      const {key} = await request("", {method:"POST", headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({name:file.name, bytes:file.size, video,
-          scale:$("scale").selectedIndex, intensity:$("intensity").selectedIndex})});
-      i.key = key;
-      if (!items.includes(i)) { discard(i); break; }
-      const headers = {"X-Job":key};
-      for (let pos = 0; pos < file.size; pos += +limits.chunk) {
-        if (!items.includes(i)) break;
-        await request("", {method:"PUT", headers:{...headers,"X-Offset":String(pos)},
-          body:file.slice(pos, pos + +limits.chunk)});
+  const waiting = [...batch];
+  let videos = 0;
+  // Each slot owns one file through upload, processing and download readiness.
+  // Skip waiting videos when the per-IP limit is full so photos can still run.
+  async function nextFile() {
+    while (waiting.length) {
+      const index = waiting.findIndex(item => !item.video || videos < +limits.videos);
+      if (index < 0) return;
+      const [item] = waiting.splice(index, 1);
+      if (!items.includes(item)) continue;
+      if (item.video) videos++;
+      try {
+        await processFile(item);
+      } finally {
+        if (item.video) videos--;
       }
-      while (items.includes(i)) {
-        i.result = await request("", {headers});
-        i.state = i.result.state;
-        if (i.state === "failed") throw new Error(i.result.error);
-        if (i.state === "ready") {
-          if (selected === i || selected?.state === "failed") preview(i);
-          break;
-        }
-        refresh();
-        await new Promise(resolve => setTimeout(resolve, 800));
-      }
-    } catch (e) {
-      i.state = "failed";
-      i.error = e.message;
     }
+  }
+  try {
+    await Promise.all(Array.from({length: Math.min(batch.length, +limits.workers)}, nextFile));
+  } finally {
+    running = false;
     refresh();
   }
-  running = false;
-  refresh();
 }
 
 $("files").onchange = e => { add(e.target.files); e.target.value = ""; };

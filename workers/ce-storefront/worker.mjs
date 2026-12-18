@@ -145,7 +145,7 @@ export class Storefront extends DurableObject {
       const studio = isStudio(path);
       container.start({
         image: container.images.storefront,
-        instance: studio ? "standard-2" : "basic",
+        instance: studio ? "standard-4" : "basic",
         enableInternet: !studio,
         env: studio ? {
           ...Object.fromEntries(Object.entries(env).filter(([k, v]) => k.startsWith("BRAND_") && typeof v === "string")),

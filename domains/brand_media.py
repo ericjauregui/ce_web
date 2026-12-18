@@ -30,9 +30,11 @@ IMAGE = setting("IMAGE_MIB", 1024) * MIB
 VIDEO = setting("VIDEO_MIB", 1024) * MIB
 BATCH = setting("BATCH", 50)
 TTL = min(86400, setting("TTL_SECONDS", 86400))
-CAPACITY = setting("SPOOL_MIB", 4096) * MIB
+CAPACITY = setting("SPOOL_MIB", 12288) * MIB
 CHUNK = 4 * MIB
-pool = ThreadPoolExecutor(max_workers=setting("WORKERS", 1))
+WORKERS = min(4, setting("WORKERS", 4))
+VIDEO_SLOTS = min(WORKERS, setting("VIDEOS_PER_IP", 3))
+pool = ThreadPoolExecutor(max_workers=WORKERS)
 lock = threading.RLock()
 history = deque()
 jobs = {}
@@ -147,7 +149,13 @@ def same_site():
 @studio.get("/tools/brand-media")
 def page():
     return render_template(
-        "brand_media.html", batch=BATCH, image=IMAGE, video=VIDEO, chunk=CHUNK
+        "brand_media.html",
+        batch=BATCH,
+        image=IMAGE,
+        video=VIDEO,
+        chunk=CHUNK,
+        workers=WORKERS,
+        videos=VIDEO_SLOTS,
     )
 
 
@@ -186,9 +194,7 @@ def start():
             return {"error": "Upload allowance reached. Try again later."}, 429
         active = [j for j in jobs.values() if j.state not in ("ready", "failed")]
         if len(active) >= setting("QUEUE", 50) or (
-            video
-            and sum(j.video and j.owner == owner for j in active)
-            >= setting("VIDEOS_PER_IP", 3)
+            video and sum(j.video and j.owner == owner for j in active) >= VIDEO_SLOTS
         ):
             return {"error": "Processing queue is full. Retry shortly."}, 429
         if spool is None:
