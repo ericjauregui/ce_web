@@ -49,13 +49,17 @@ class BrandingTests(BaseE2ETest):
             sample = Path(folder) / "ring.png"
             Image.new("RGB", (540, 960), "#746459").save(sample)
             page.locator("#files").set_input_files(sample)
-            self.assertEqual(page.locator("#run.nudge").count(), 1)
+            self.assertGreaterEqual(
+                page.locator("#run.nudge").evaluate(
+                    "el => parseFloat(getComputedStyle(el).animationDelay)"
+                ),
+                0.5,
+            )
             page.locator("#run").click()
             download = page.locator("#actions a")
             download.wait_for()
-            page.locator("#share.nudge").click()
-            self.assertEqual(page.evaluate("window.sharedName"), "ring_branded.png")
-            self.assertEqual(page.locator("#actions a.nudge").count(), 0)
+            self.assertEqual(page.locator("#share, .row-share").count(), 0)
+            self.assertEqual(page.locator("#actions a.nudge").count(), 1)
             self.assertFalse(page.locator("#zip").is_visible())
             self.assertTrue(
                 page.evaluate(
@@ -95,6 +99,11 @@ class BrandingTests(BaseE2ETest):
                 page.locator("#files").set_input_files(sample)
                 page.locator("#run").click()
                 page.locator("#save-help").wait_for()
+                self.assertEqual(page.locator("#actions > *").count(), 1)
+                delay = page.locator("#actions a").evaluate(
+                    "el => parseFloat(getComputedStyle(el).animationDelay)"
+                )
+                self.assertGreaterEqual(delay, 0.5)
                 page.locator("#actions a").click()
                 self.assertEqual(page.evaluate("window.sharedName"), "ring_branded.png")
                 with page.expect_download() as saved:
@@ -126,6 +135,9 @@ class BrandingTests(BaseE2ETest):
             page.wait_for_function(
                 "document.querySelectorAll('#list [data-state=ready]').length === 5"
             )
+            self.assertEqual(page.locator("#list .row-share").count(), 0)
+            self.assertEqual(page.locator('#list progress[value="100"]').count(), 5)
+            self.assertEqual(page.locator("#list .primary.nudge").count(), 5)
             for index, size in [(1, (480, 640)), (2, (12000, 6000)), (0, (6048, 8064))]:
                 with page.expect_download() as saved:
                     page.locator("#list .primary").nth(index).click()

@@ -65,8 +65,16 @@ select,#run,#zip{display:block;width:100%;margin-top:6px;font-size:16px}
   .bar{margin-bottom:6px}
   #frame{height:44vh}
 }
-.row-share{background:var(--gold);color:#181512;font:bold 14px Lato,sans-serif;min-height:44px;padding:8px}
-.nudge{animation:attention .85s ease-out}
+#run.busy{position:relative;isolation:isolate;overflow:hidden;opacity:1;cursor:progress}
+#run.busy::before{content:"";position:absolute;inset:0 auto 0 0;width:var(--batch,0%);background:#fff1c9;z-index:-1}
+.pick progress{display:block;width:100%;height:5px;margin-top:6px;accent-color:var(--gold);border:0;border-radius:4px;overflow:hidden;background:var(--line)}
+.pick progress::-webkit-progress-bar{background:var(--line)}
+.pick progress::-webkit-progress-value{background:var(--gold)}
+@media(prefers-reduced-motion:no-preference){
+  #run.busy::before{transition:width .25s ease-out}
+  .pick progress::-webkit-progress-value{transition:width .25s ease-out}
+}
+.nudge{animation:attention .85s ease-out .6s}
 @keyframes attention{
   15%,45%{transform:translateX(-4px)}
   30%,60%{transform:translateX(4px)}
@@ -81,7 +89,7 @@ select,#run,#zip{display:block;width:100%;margin-top:6px;font-size:16px}
   .row .primary{padding-inline:8px}
 }
 @media(prefers-reduced-motion:reduce){
-  .nudge{animation:highlight 1.2s ease-out}
+  .nudge{animation:highlight 1.2s ease-out .6s}
   @keyframes highlight{from{background-color:#fff2c8;box-shadow:inset 0 0 0 3px #916a27}}
   .primary[data-progress]::before{transition:none}
 }

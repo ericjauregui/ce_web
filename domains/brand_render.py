@@ -92,7 +92,7 @@ def overlay(size, intensity, scale, *, band_only=False):
     return out
 
 
-def photo(src, dest, intensity, scale):
+def photo(src, dest, intensity, scale, report=lambda percent: None):
     with Image.open(src, formats=["JPEG", "PNG", "WEBP"]) as original:
         # Photos can deliver a JPEG with an auxiliary gain map or depth frame.
         # Use the primary SDR image, never the smaller auxiliary frame.
@@ -107,9 +107,11 @@ def photo(src, dest, intensity, scale):
             if original.mode.startswith("RGB")
             else None
         )
+        report(10)
         ImageOps.exif_transpose(original, in_place=True)
         mode = "RGB" if jpeg else "RGBA"
         image = original if original.mode == mode else original.convert(mode)
+        report(40)
         layer = overlay(image.size, intensity, scale, band_only=True)
         offset = (0, image.height - layer.height)
         if jpeg:
@@ -118,6 +120,7 @@ def photo(src, dest, intensity, scale):
             image.alpha_composite(layer, dest=offset)
         layer.close()
         image.info.clear()
+        report(70)
         image.save(
             dest.with_suffix("." + ext),
             quality=96,
@@ -153,7 +156,7 @@ def probe(path):
     return video, audio
 
 
-def movie(src, dest, intensity, scale, limit):
+def movie(src, dest, intensity, scale, limit, report=lambda percent, frames: None):
     with src.open("rb") as f:
         if f.read(8)[4:] not in (b"ftyp", b"moov", b"mdat", b"wide"):
             raise Unsupported("Choose an MP4 or MOV video.")
@@ -184,6 +187,7 @@ def movie(src, dest, intensity, scale, limit):
         raise Unsupported("Use a right-angle video orientation.")
     if rotation % 180:
         size = size[::-1]
+    report(5, int(video["nb_frames"]))
     layer = src.parent / "layer.png"
     overlay(size, intensity, scale).save(layer)
     output = dest.with_suffix(".mp4")
@@ -191,6 +195,8 @@ def movie(src, dest, intensity, scale, limit):
         [
             "ffmpeg",
             "-nostdin",
+            "-progress",
+            src.parent / "progress.txt",
             "-v",
             "error",
             "-xerror",

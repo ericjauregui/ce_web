@@ -14,6 +14,7 @@ function nudge(button) {
 }
 
 function meter(button) {
+  button.classList.remove("nudge");
   button.setAttribute("aria-busy", "true");
   function update(percent) {
     button.dataset.progress = percent + "%";
@@ -47,7 +48,9 @@ function saveOnPhone(item) {
     $("notice").textContent = "File ready. Tap Save again to open the save options.";
   } else {
     $("notice").textContent = "";
-    shareItem(item);
+    navigator.share(sharing).catch(e => {
+      if (e.name !== "AbortError") $("notice").textContent = "Tap Save again or use Download file instead.";
+    });
   }
   return true;
 }
@@ -117,34 +120,6 @@ function downloadFile(event, item) {
 }
 form.onsubmit = event => downloadFile(event);
 
-async function shareItem(item) {
-  if (selected !== item || !sharing) {
-    item.share.disabled = true;
-    item.share.textContent = "Loading…";
-    await preview(item);
-    item.share.disabled = false;
-    item.share.textContent = "Share";
-    if (selected !== item) return;
-    if (!sharing || !item.shareable) {
-      $("notice").textContent = "Can't share this file. Try Download.";
-      return;
-    }
-    // A large video can outlast Safari's transient user activation.
-    if (navigator.userActivation?.isActive === false) {
-      item.share.textContent = "Tap Share";
-      nudge(item.share);
-      return;
-    }
-  }
-  item.share.textContent = "Share";
-  try { await navigator.share(sharing); }
-  catch (e) {
-    if (e.name !== "AbortError") {
-      $("notice").textContent = mobile ? "Tap Share again or use Download file instead." : "Download first, then share from Files.";
-    }
-  }
-}
-
 function updateScrollHint() {
   const remaining = list.scrollHeight - list.clientHeight - Math.max(0, list.scrollTop);
   $("more-files").hidden = !list.clientHeight || remaining <= 1;
@@ -153,6 +128,46 @@ const listObserver = new ResizeObserver(updateScrollHint);
 listObserver.observe(list);
 listObserver.observe($("rows"));
 list.addEventListener("scroll", updateScrollHint, {passive:true});
+
+let activeBatch = [];
+function updateProgress(i, percent) {
+  i.bar.value = percent;
+  const label = percent > 0 ? i.state + " " + percent + "%" : i.state;
+  i.status.textContent = [i.file.name.split(".").pop().toUpperCase(), mib(i.file.size), i.error || label,
+    i.result?.size?.join(" × ")].filter(Boolean).join(" · ");
+  i.bar.hidden = i.state === "failed" || (i.state === "queued" && !percent);
+}
+
+function updateBatch() {
+  if (activeBatch.length) {
+    const total = activeBatch.reduce((sum, item) => sum + item.bar.value, 0);
+    const average = Math.floor(total / activeBatch.length);
+    $("run").textContent = "Branding " + average + "%";
+    $("run").style.setProperty("--batch", average + "%");
+  }
+}
+
+// Weight uploads at 40% and rendering at 60%. Only a ready job reaches 100%.
+function uploadChunk(i, offset) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", api);
+    xhr.setRequestHeader("X-Job", i.key);
+    xhr.setRequestHeader("X-Offset", String(offset));
+    xhr.responseType = "json";
+    xhr.upload.onprogress = e => {
+      if (!items.includes(i)) return;
+      updateProgress(i, Math.floor(40 * (offset + e.loaded) / i.file.size));
+      updateBatch();
+    };
+    xhr.onerror = xhr.onabort = () => reject(new Error("Upload failed. Try again."));
+    xhr.onload = () => {
+      if (xhr.status === 200) resolve();
+      else reject(new Error(xhr.response?.error || "Upload failed. Try again."));
+    };
+    xhr.send(i.file.slice(offset, offset + +limits.chunk));
+  });
+}
 
 function refresh() {
   const ready = items.filter(i => i.state === "ready");
@@ -163,7 +178,11 @@ function refresh() {
     Math.max(1, Math.ceil(bytes * 8 / 10000000)) + " s to upload at 10 Mbps, plus processing." : "";
   $("clear").disabled = !items.length;
   $("run").disabled = running || !items.some(i => i.state === "queued");
-  $("run").textContent = running ? "Branding…" : "Brand files";
+  $("run").classList.toggle("busy", running);
+  if (!running) {
+    $("run").textContent = "Brand files";
+    $("run").style.removeProperty("--batch");
+  }
   $("intensity").disabled = $("scale").disabled = running;
   form.hidden = ready.length < 2;
   $("run").hidden = !running && ready.length > 0 && !pending.length;
@@ -176,18 +195,17 @@ function refresh() {
   }
   for (const i of items) {
     i.row.dataset.state = i.state;
-    i.status.textContent = [i.file.name.split(".").pop().toUpperCase(), mib(i.file.size), i.error || i.state,
-      i.result?.size?.join(" × ")].filter(Boolean).join(" · ");
+    updateProgress(i, i.bar.value);
     const action = mobile && i.shareable ? "Save" : "Download";
     const button = i.download.querySelector("button");
     button.textContent = action;
     button.setAttribute("aria-label", action + " " + i.file.name);
-    i.share.hidden = i.state !== "ready" || !i.shareable;
     i.download.hidden = i.state !== "ready";
     i.download.elements.key.value = i.state === "ready" ? i.key : "";
     i.retry.hidden = i.state !== "failed";
     i.retry.disabled = running;
   }
+  updateBatch();
   requestAnimationFrame(updateScrollHint);
 }
 
@@ -202,7 +220,7 @@ async function request(path, options) {
 
 async function preview(item, before = false, prepared = null) {
   const version = ++generation;
-  if (selected?.share && !selected.share.disabled) selected.share.textContent = "Share";
+  save.classList.remove("nudge");
   selected = item;
   original = before || item?.state !== "ready";
   $("compare").disabled = true;
@@ -235,7 +253,6 @@ async function preview(item, before = false, prepared = null) {
     Object.assign(save, {href:previewURL, download:name});
     sharing = {files:[new File([blob], name, {type:blob.type})]};
     item.shareable = !!navigator.share && !!navigator.canShare?.(sharing);
-    item.share.hidden = $("share").hidden = !item.shareable;
     const phoneSave = mobile && item.shareable;
     save.textContent = phoneSave ? (appleMobile ? "Save to Photos" : "Save") : "Download";
     $("save-help").hidden = !phoneSave;
@@ -245,8 +262,8 @@ async function preview(item, before = false, prepared = null) {
         : "Choose Photos or Gallery if available.";
       Object.assign($("direct-file"), {href:previewURL, download:name});
     }
-    if (item.shareable) nudge($("share"));
     $("actions").hidden = false;
+    nudge(save);
   } catch (e) {
     if (version === generation) $("frame").textContent = e.message;
   }
@@ -276,12 +293,11 @@ function add(files) {
     download.innerHTML = '<input type="hidden" name="key"><button class="primary">Download</button>';
     item.download = download;
     download.onsubmit = event => downloadFile(event, item);
-    item.share = document.createElement("button");
-    item.share.className = "row-share";
-    item.share.textContent = "Share";
-    item.share.setAttribute("aria-label", "Share " + file.name);
-    item.share.onclick = () => shareItem(item);
-    row.append(download, item.share);
+    item.bar = document.createElement("progress");
+    item.bar.max = 100;
+    item.bar.setAttribute("aria-label", "Branding " + file.name);
+    row.firstChild.append(item.bar);
+    row.append(download);
     $("rows").append(row);
     items.push(item);
   }
@@ -298,6 +314,7 @@ async function processFile(i) {
   discard(i);
   i.key = i.result = null;
   i.error = "";
+  i.bar.value = 0;
   i.state = "uploading";
   refresh();
   try {
@@ -312,19 +329,22 @@ async function processFile(i) {
     const headers = {"X-Job":key};
     for (let pos = 0; pos < file.size; pos += +limits.chunk) {
       if (!items.includes(i)) return;
-      await request("", {method:"PUT", headers:{...headers,"X-Offset":String(pos)},
-        body:file.slice(pos, pos + +limits.chunk)});
+      await uploadChunk(i, pos);
     }
+    updateProgress(i, 40);
+    updateBatch();
     while (items.includes(i)) {
       i.result = await request("", {headers});
-      i.state = i.result.state;
+      i.state = i.result.state === "queued" ? "waiting" : i.result.state;
+      if (i.state === "ready") i.bar.value = 100;
+      else if (i.state === "processing") i.bar.value = 40 + Math.floor((i.result.progress || 0) * 0.6);
       if (i.state === "failed") throw new Error(i.result.error);
       if (i.state === "ready") {
         if (!items.includes(i)) return;
         const type = i.video ? "video/mp4" : "image/" + i.result.name.split(".").pop().replace("jpg", "jpeg");
         i.shareable = !!navigator.share && !!navigator.canShare?.({files:[new File([" "], i.result.name, {type})]});
         refresh();
-        if (i.shareable && items.length > 1) nudge(i.share);
+        if (items.length > 1) nudge(i.download.querySelector("button"));
         if (selected === i || selected?.state === "failed") preview(i);
         break;
       }
@@ -344,6 +364,9 @@ async function processFile(i) {
 
 async function run(batch) {
   if (running) return;
+  $("run").classList.remove("nudge");
+  for (const i of batch) i.bar.value = 0;
+  activeBatch = batch;
   running = true;
   refresh();
   const waiting = [...batch];
@@ -366,7 +389,12 @@ async function run(batch) {
   }
   try {
     await Promise.all(Array.from({length: Math.min(batch.length, +limits.workers)}, nextFile));
+    // Show the completed fill briefly before collapsing the batch control.
+    if (batch.length && batch.every(i => items.includes(i) && i.state === "ready")) {
+      await new Promise(resolve => setTimeout(resolve, 400));
+    }
   } finally {
+    activeBatch = [];
     running = false;
     refresh();
   }
@@ -386,10 +414,9 @@ $("clear").onclick = () => {
   preview(null);
   refresh();
 };
-$("share").onclick = () => shareItem(selected);
 for (const control of [$("scale"), $("intensity")]) {
   control.onchange = () => {
-    for (const i of items) if (i.state === "ready") { discard(i); i.key = null; i.state = "queued"; }
+    for (const i of items) if (i.state === "ready") { discard(i); i.key = null; i.bar.value = 0; i.state = "queued"; }
     preview(selected);
     refresh();
   };

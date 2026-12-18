@@ -55,6 +55,30 @@ class Job:
     result: dict = field(default_factory=dict)
     busy: bool = False
     cancelled: bool = False
+    percent: int = 0
+    frames: int = 0
+
+    def report(self, percent, frames=0):
+        with lock:
+            self.percent = percent
+            self.frames = frames
+
+    def progress(self):
+        if self.state == "ready":
+            return 100
+        if self.frames and self.state == "processing":
+            # FFmpeg appends a record every half second. Read only the tail
+            # and ignore an incomplete line or a file still being created.
+            try:
+                with (self.path / "progress.txt").open("rb") as stream:
+                    stream.seek(max(0, stream.seek(0, 2) - 2048))
+                    for line in stream.read().split(b"\n")[:-1]:
+                        if line.startswith(b"frame=") and line[6:].isdigit():
+                            value = 5 + 94 * int(line[6:]) // self.frames
+                            self.percent = max(self.percent, min(99, value))
+            except OSError:
+                pass
+        return self.percent
 
     @property
     def reservation(self):
@@ -100,7 +124,10 @@ def process(job):
     output = job.path / "export"
     try:
         args = (src, output, job.intensity, job.scale)
-        ext, size = movie(*args, VIDEO) if job.video else photo(*args)
+        if job.video:
+            ext, size = movie(*args, VIDEO, report=job.report)
+        else:
+            ext, size = photo(*args, report=job.report)
         file = output.with_suffix("." + ext)
         result = dict(
             name=job.stem + "_branded." + ext, size=size, bytes=file.stat().st_size
@@ -115,6 +142,7 @@ def process(job):
     finally:
         src.unlink(missing_ok=True)
         (job.path / "layer.png").unlink(missing_ok=True)
+        (job.path / "progress.txt").unlink(missing_ok=True)
     with lock:
         job.busy = False
         job.result = result
@@ -273,7 +301,7 @@ def status():
             job.remove()
             sweep()
             return "", 204
-        return {"state": job.state, **job.result}
+        return {"state": job.state, "progress": job.progress(), **job.result}
 
 
 def ready(key):
