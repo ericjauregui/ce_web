@@ -36,17 +36,43 @@ function meter(button) {
 
 // The preview already owns a complete blob. Preserve the native click and
 // user gesture, especially on Safari, without downloading the export twice.
+const appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const mobile = appleMobile || /Android/.test(navigator.userAgent);
 const save = $("actions").querySelector("a");
+function saveOnPhone(item) {
+  if (!mobile || !item?.shareable || item !== selected || !sharing) return false;
+  // The OS owns the destination. Open the sheet during the tap when possible.
+  if (navigator.userActivation?.isActive === false) {
+    $("notice").textContent = "File ready. Tap Save again to open the save options.";
+  } else {
+    $("notice").textContent = "";
+    shareItem(item);
+  }
+  return true;
+}
+
+function cachedSave(button) {
+  const progress = meter(button);
+  requestAnimationFrame(() => requestAnimationFrame(progress.finish));
+}
+
 save.onclick = event => {
   if (save.hasAttribute("aria-busy")) return event.preventDefault();
-  const progress = meter(save);
-  requestAnimationFrame(() => requestAnimationFrame(progress.finish));
+  if (saveOnPhone(selected)) event.preventDefault();
+  cachedSave(save);
 };
 
 function downloadFile(event, item) {
   const source = event.currentTarget;
   const button = source.querySelector("button");
   if (button.hasAttribute("aria-busy")) return event.preventDefault();
+  if (item && saveOnPhone(item)) {
+    event.preventDefault();
+    cachedSave(button);
+    return;
+  }
+  const key = item?.key;
   const bytes = item ? item.result.bytes : items.reduce((sum, i) =>
     sum + (i.state === "ready" ? i.result.bytes : 0), 0);
   // Leave oversized archives streaming directly to the browser's disk writer.
@@ -72,6 +98,12 @@ function downloadFile(event, item) {
   xhr.onerror = xhr.onabort = failed;
   xhr.onload = () => {
     if (xhr.status !== 200 || !xhr.response?.size) return failed();
+    if (mobile && item?.shareable) {
+      if (!items.includes(item) || item.key !== key) return progress.reset();
+      // Keep just the selected export in memory for any required second tap.
+      preview(item, false, xhr.response);
+      if (saveOnPhone(item)) return progress.finish();
+    }
     const link = document.createElement("a");
     link.download = name;
     link.href = URL.createObjectURL(xhr.response);
@@ -107,7 +139,9 @@ async function shareItem(item) {
   item.share.textContent = "Share";
   try { await navigator.share(sharing); }
   catch (e) {
-    if (e.name !== "AbortError") $("notice").textContent = "Download first, then share from Files.";
+    if (e.name !== "AbortError") {
+      $("notice").textContent = mobile ? "Tap Share again or use Download file instead." : "Download first, then share from Files.";
+    }
   }
 }
 
@@ -144,6 +178,10 @@ function refresh() {
     i.row.dataset.state = i.state;
     i.status.textContent = [i.file.name.split(".").pop().toUpperCase(), mib(i.file.size), i.error || i.state,
       i.result?.size?.join(" × ")].filter(Boolean).join(" · ");
+    const action = mobile && i.shareable ? "Save" : "Download";
+    const button = i.download.querySelector("button");
+    button.textContent = action;
+    button.setAttribute("aria-label", action + " " + i.file.name);
     i.share.hidden = i.state !== "ready" || !i.shareable;
     i.download.hidden = i.state !== "ready";
     i.download.elements.key.value = i.state === "ready" ? i.key : "";
@@ -162,7 +200,7 @@ async function request(path, options) {
   return path === "/file" ? res.blob() : res.json();
 }
 
-async function preview(item, before = false) {
+async function preview(item, before = false, prepared = null) {
   const version = ++generation;
   if (selected?.share && !selected.share.disabled) selected.share.textContent = "Share";
   selected = item;
@@ -171,13 +209,13 @@ async function preview(item, before = false) {
   $("compare").textContent = original ? "Show branded" : "Show original";
   $("title").textContent = item?.file.name || "Preview";
   $("caption").textContent = "";
-  $("actions").hidden = true;
+  $("save-help").hidden = $("actions").hidden = true;
   sharing = null;
   URL.revokeObjectURL(previewURL);
   $("frame").textContent = item ? "Loading…" : "Select a file to preview";
   if (!item) return;
   try {
-    const blob = original ? item.file : await request("/file", {headers:{"X-Job":item.key}});
+    const blob = original ? item.file : prepared ?? await request("/file", {headers:{"X-Job":item.key}});
     if (version !== generation) return;
     const media = document.createElement(item.video ? "video" : "img");
     media.controls = media.playsInline = true;
@@ -198,6 +236,15 @@ async function preview(item, before = false) {
     sharing = {files:[new File([blob], name, {type:blob.type})]};
     item.shareable = !!navigator.share && !!navigator.canShare?.(sharing);
     item.share.hidden = $("share").hidden = !item.shareable;
+    const phoneSave = mobile && item.shareable;
+    save.textContent = phoneSave ? (appleMobile ? "Save to Photos" : "Save") : "Download";
+    $("save-help").hidden = !phoneSave;
+    if (phoneSave) {
+      $("save-guide").textContent = appleMobile
+        ? "Choose Save " + (item.video ? "Video" : "Image") + " in the share sheet."
+        : "Choose Photos or Gallery if available.";
+      Object.assign($("direct-file"), {href:previewURL, download:name});
+    }
     if (item.shareable) nudge($("share"));
     $("actions").hidden = false;
   } catch (e) {
@@ -227,7 +274,6 @@ function add(files) {
     download.method = "post";
     download.action = api + "/file";
     download.innerHTML = '<input type="hidden" name="key"><button class="primary">Download</button>';
-    download.querySelector("button").setAttribute("aria-label", "Download " + file.name);
     item.download = download;
     download.onsubmit = event => downloadFile(event, item);
     item.share = document.createElement("button");

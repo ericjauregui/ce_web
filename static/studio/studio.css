@@ -85,3 +85,5 @@ select,#run,#zip{display:block;width:100%;margin-top:6px;font-size:16px}
   @keyframes highlight{from{background-color:#fff2c8;box-shadow:inset 0 0 0 3px #916a27}}
   .primary[data-progress]::before{transition:none}
 }
+#save-help{font-size:14px;color:#ddd;margin:-4px 0 12px}
+#direct-file{display:inline-block;background:none;color:var(--gold);border:none;min-height:0;padding:4px 0;text-decoration:underline}

@@ -14,6 +14,7 @@ class BrandingTests(BaseE2ETest):
         page.set_viewport_size({"width": 375, "height": 667})
         page.add_init_script(
             """(() => {
+            Object.defineProperty(navigator, 'userAgent', {value: 'Desktop'});
             Object.defineProperty(navigator, 'canShare', {value: () => true});
             Object.defineProperty(navigator, 'share', {value: async ({files}) => {
                 window.sharedName = files[0].name;
@@ -73,6 +74,32 @@ class BrandingTests(BaseE2ETest):
             with Image.open(saved.value.path()) as out:
                 self.assertEqual(out.size, (540, 960))
             page.evaluate("window.scrollTo(0,0)")
+
+    def test_phone_save_sheet(self):
+        page = self.page
+        page.set_viewport_size({"width": 375, "height": 667})
+        page.add_init_script(
+            """(() => {
+                Object.defineProperty(navigator, 'userAgent', {value: location.search.slice(1)});
+                Object.defineProperty(navigator, 'canShare', {value: () => true});
+                Object.defineProperty(navigator, 'share', {value: async ({files}) => {
+                    window.sharedName = files[0].name;
+                }});
+            })()"""
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            sample = Path(folder) / "ring.png"
+            Image.new("RGB", (360, 640), "white").save(sample)
+            for phone in ("iPhone", "Android"):
+                self.goto("/tools/brand-media?" + phone)
+                page.locator("#files").set_input_files(sample)
+                page.locator("#run").click()
+                page.locator("#save-help").wait_for()
+                page.locator("#actions a").click()
+                self.assertEqual(page.evaluate("window.sharedName"), "ring_branded.png")
+                with page.expect_download() as saved:
+                    page.locator("#direct-file").click()
+                self.assertEqual(saved.value.suggested_filename, "ring_branded.png")
 
     def test_phone_photo_row_download_and_scroll_hint(self):
         page = self.page
