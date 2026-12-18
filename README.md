@@ -360,8 +360,10 @@ Photos permissions, or social-app acceptance.
 | H.264 MOV 640×360, 90° rotation, PCM audio | Upright H.264 MP4 360×640, 24 frames in 1 s, AAC |
 
 The official transparent logo, Lato and Instagram artwork are rendered into
-a full-frame RGBA overlay. Images must be at least 96 px on both sides,
-single-frame, up to 25 MP. Video requires square pixels, even sides, H.264
+a full-frame RGBA overlay. Images must be at least 96 px on both sides.
+Pillow’s built-in decompression safeguards remain enabled.
+JPEG files with auxiliary frames use the primary SDR image.
+Animated WebP and PNG files require a still export. Video requires square pixels, even sides, H.264
 or HEVC, SDR 8-bit 4:2:0, up to 9 MP, 300 seconds and 18,000 frames. Export
 HDR phone recordings as SDR and HEIC photos as JPEG first. Videos use CRF
 18 with the first audio track copied for AAC or converted to AAC. Outputs

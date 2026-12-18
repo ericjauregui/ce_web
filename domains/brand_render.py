@@ -26,7 +26,7 @@ def typeface():
     return data.getvalue()
 
 
-def overlay(size, intensity, scale):
+def overlay(size, intensity, scale, *, band_only=False):
     w, h = size
     if min(size) < 96:
         raise Unsupported("Use media at least 96 pixels on each side.")
@@ -50,10 +50,16 @@ def overlay(size, intensity, scale):
             )
         )
     )
-    out = Image.new("RGBA", size)
     bottom = h - round(unit * 1.4)
     top = bottom - (6 if stacked else 3) * unit
     depth = min(h, round(h - top + unit * 4))
+    # Still photos only need the gradient band. Avoid a second full-size
+    # RGBA canvas for high-resolution phone images.
+    if band_only:
+        bottom -= h - depth
+        top -= h - depth
+        h = depth
+    out = Image.new("RGBA", (w, h))
     fade = Image.new("L", (1, depth))
     fade.putdata(
         [
@@ -88,29 +94,36 @@ def overlay(size, intensity, scale):
 
 def photo(src, dest, intensity, scale):
     with Image.open(src, formats=["JPEG", "PNG", "WEBP"]) as original:
-        if (
-            original.width * original.height > 25_000_000
-            or getattr(original, "n_frames", 1) > 1
-        ):
-            raise Unsupported("Use a still image up to 25 megapixels.")
-        if original.mode not in ("RGB", "RGBA", "P", "L", "LA") or "hdrgm" in str(
-            original.info.get("xmp", "")
-        ):
+        # Photos can deliver a JPEG with an auxiliary gain map or depth frame.
+        # Use the primary SDR image, never the smaller auxiliary frame.
+        jpeg = original.format in ("JPEG", "MPO")
+        if not jpeg and getattr(original, "n_frames", 1) > 1:
+            raise Unsupported("Animated image. Choose a still photo or upload a video.")
+        if original.mode not in ("RGB", "RGBA", "P", "L", "LA"):
             raise Unsupported("Export a standard SDR RGB image first.")
-        image = ImageOps.exif_transpose(original).convert("RGBA")
-        image.alpha_composite(overlay(image.size, intensity, scale))
-        ext = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}[original.format]
-        if ext == "jpg":
-            image = image.convert("RGB")
+        ext = "jpg" if jpeg else original.format.lower()
+        profile = (
+            original.info.get("icc_profile")
+            if original.mode.startswith("RGB")
+            else None
+        )
+        ImageOps.exif_transpose(original, in_place=True)
+        mode = "RGB" if jpeg else "RGBA"
+        image = original if original.mode == mode else original.convert(mode)
+        layer = overlay(image.size, intensity, scale, band_only=True)
+        offset = (0, image.height - layer.height)
+        if jpeg:
+            image.paste(layer, offset, layer)
+        else:
+            image.alpha_composite(layer, dest=offset)
+        layer.close()
         image.info.clear()
         image.save(
             dest.with_suffix("." + ext),
             quality=96,
             subsampling=0,
             lossless=True,
-            icc_profile=original.info.get("icc_profile")
-            if original.mode.startswith("RGB")
-            else None,
+            icc_profile=profile,
         )
         return ext, image.size
 

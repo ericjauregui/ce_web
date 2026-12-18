@@ -8,8 +8,8 @@
 <title>Media Branding Studio · California Earrings</title>
 <link rel="apple-touch-icon" href="/static/studio/icon-180.png">
 <link rel="manifest" href="/static/studio/manifest.webmanifest">
-<link rel="stylesheet" href="/static/studio/studio.css">
-<script defer src="/static/studio/studio.js"></script>
+<link rel="stylesheet" href="/static/studio/studio.css?v=2">
+<script defer src="/static/studio/studio.js?v=2"></script>
 </head>
 <body data-batch="{{ batch }}" data-image="{{ image }}" data-video="{{ video }}" data-chunk="{{ chunk }}">
 <header><img src="/static/assets/ce_logo_full.png" width="160" alt="California Earrings">
@@ -33,7 +33,10 @@
 <p id="estimate"></p>
 <p id="notice" role="status"></p>
 <div class="bar"><strong id="count">No files selected</strong><button id="clear" disabled>Clear all</button></div>
-<div id="list"></div>
+<div id="file-panel">
+<div id="list" role="region" aria-label="Selected files" tabindex="0"><div id="rows"></div></div>
+<div id="more-files" aria-hidden="true" hidden></div>
+</div>
 <form method="post" action="/api/brand-media/jobs/zip" hidden><button class="primary" id="zip">Download ZIP</button></form>
 </section>
 <section id="preview">

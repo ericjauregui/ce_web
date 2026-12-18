@@ -61,7 +61,7 @@ class Job:
         return (
             0
             if self.state == "failed"
-            else self.length + (VIDEO if self.video else 110 * MIB)
+            else self.length + (VIDEO if self.video else 768 * MIB)
         )
 
     def remove(self):
@@ -278,10 +278,17 @@ def ready(key):
     return job.path / ("export" + Path(name).suffix), name
 
 
-@studio.get(API + "/file")
+@studio.route(API + "/file", methods=["GET", "POST"])
 def download():
+    # Row forms stream directly to the browser without buffering a second
+    # video in memory or putting the job key in the URL.
+    key = (
+        request.form.get("key")
+        if request.method == "POST"
+        else request.headers.get("X-Job")
+    )
     with lock:
-        path, name = ready(request.headers.get("X-Job"))
+        path, name = ready(key)
         return send_file(path, download_name=name, as_attachment=True, etag=False)
 
 

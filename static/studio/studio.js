@@ -6,6 +6,16 @@ const form = $("zip").form;
 let items = [], selected, original, running = false, previewURL, sharing, generation = 0;
 const mib = bytes => bytes < 104858 ? Math.ceil(bytes / 1024) + " KiB" : (bytes / 1048576).toFixed(1) + " MiB";
 
+const list = $("list");
+function updateScrollHint() {
+  const remaining = list.scrollHeight - list.clientHeight - Math.max(0, list.scrollTop);
+  $("more-files").hidden = !list.clientHeight || remaining <= 1;
+}
+const listObserver = new ResizeObserver(updateScrollHint);
+listObserver.observe(list);
+listObserver.observe($("rows"));
+list.addEventListener("scroll", updateScrollHint, {passive:true});
+
 function refresh() {
   const ready = items.filter(i => i.state === "ready");
   $("count").textContent = items.length ? ready.length + " of " + items.length + " ready" : "No files selected";
@@ -19,7 +29,7 @@ function refresh() {
   $("intensity").disabled = $("scale").disabled = running;
   form.hidden = ready.length < 2;
   $("run").hidden = !running && ready.length > 0 && !pending.length;
-  $("list").hidden = items.length === 1 && ready.length === 1;
+  $("file-panel").hidden = !items.length || (items.length === 1 && ready.length === 1);
   form.querySelectorAll("input").forEach(el => el.remove());
   for (const item of ready) {
     const input = document.createElement("input");
@@ -30,9 +40,12 @@ function refresh() {
     i.row.dataset.state = i.state;
     i.status.textContent = [i.file.name.split(".").pop().toUpperCase(), mib(i.file.size), i.error || i.state,
       i.result?.size?.join(" × ")].filter(Boolean).join(" · ");
+    i.download.hidden = i.state !== "ready";
+    i.download.elements.key.value = i.state === "ready" ? i.key : "";
     i.retry.hidden = i.state !== "failed";
     i.retry.disabled = running;
   }
+  requestAnimationFrame(updateScrollHint);
 }
 
 async function request(path, options) {
@@ -73,7 +86,8 @@ async function preview(item, before = false) {
       return;
     }
     const {size, name} = item.result;
-    $("caption").textContent = "Branded · " + size.join(" × ") + " px · Original resolution";
+    const format = name.endsWith(".jpg") ? "SDR JPEG · " : "";
+    $("caption").textContent = "Branded · " + format + size.join(" × ") + " px · Original resolution";
     Object.assign($("actions").querySelector("a"), {href:previewURL, download:name});
     sharing = {files:[new File([blob], name, {type:blob.type})]};
     $("share").hidden = !navigator.canShare?.(sharing);
@@ -101,7 +115,14 @@ function add(files) {
       if (innerWidth <= 760) $("preview").scrollIntoView();
     };
     item.retry.onclick = () => run([item]);
-    $("list").append(row);
+    const download = document.createElement("form");
+    download.method = "post";
+    download.action = api + "/file";
+    download.innerHTML = '<input type="hidden" name="key"><button class="primary">Download</button>';
+    download.querySelector("button").setAttribute("aria-label", "Download " + file.name);
+    item.download = download;
+    row.append(download);
+    $("rows").append(row);
     items.push(item);
   }
   if (!selected && items.length) preview(items[0]);
@@ -167,7 +188,7 @@ $("run").onclick = () => run(items.filter(i => i.state === "queued"));
 $("clear").onclick = () => {
   items.forEach(discard);
   items = [];
-  $("list").replaceChildren();
+  $("rows").replaceChildren();
   $("notice").textContent = "";
   preview(null);
   refresh();

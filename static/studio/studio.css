@@ -36,6 +36,15 @@ select,#run,#zip{display:block;width:100%;margin-top:6px;font-size:16px}
 #run{margin-bottom:12px}
 #estimate:empty,#notice:empty{display:none}
 #compare{flex-shrink:0}
+#file-panel{position:relative}
+#list{max-height: min(42vh,360px);overflow-y:auto;scroll-padding-block:12px}
+.row .primary{font-size:14px;padding:10px 12px;min-height:44px}
+#more-files{position:absolute;inset:auto 0 0;height:18px;pointer-events:none;display:grid;place-items:center;background:linear-gradient(transparent,#101112e6)}
+#more-files::after{content:"";width:8px;height:8px;border:solid var(--gold);border-width:0 2px 2px 0;transform:translateY(-3px) rotate(45deg)}
+@media(prefers-reduced-motion:no-preference){
+  #more-files::after{animation:more-files 1.8s ease-in-out infinite}
+  @keyframes more-files{50%{transform:translateY(0) rotate(45deg);opacity:.65}}
+}
 .row{padding:8px 0;border-top:1px solid var(--line)}
 .pick{background:none;text-align:left;border:0;padding:4px;flex:1}
 .pick span{display:block;margin:0;font-size:13px}
@@ -51,7 +60,7 @@ select,#run,#zip{display:block;width:100%;margin-top:6px;font-size:16px}
   #drop svg{height:24px;margin-bottom:4px}
   .options{margin:10px 0}
   #preview{position:static}
-  #list{max-height:100px;overflow:auto}
+  #list{max-height:clamp(112px,20vh,164px)}
   #title{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
   .bar{margin-bottom:6px}
   #frame{height:44vh}

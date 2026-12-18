@@ -61,6 +61,47 @@ class BrandingTests(BaseE2ETest):
                 self.assertEqual(out.size, (540, 960))
             page.evaluate("window.scrollTo(0,0)")
 
+    def test_phone_photo_row_download_and_scroll_hint(self):
+        page = self.page
+        page.set_viewport_size({"width": 390, "height": 844})
+        self.goto("/tools/brand-media")
+        hint = page.locator("#more-files")
+        self.assertFalse(hint.is_visible())
+        with tempfile.TemporaryDirectory() as folder:
+            paths = [Path(folder) / f"phone-{index}.jpeg" for index in range(5)]
+            Image.new("RGB", (8064, 6048), "white").save(paths[0], exif=orientation())
+            Image.new("RGB", (480, 640), "white").save(
+                paths[1],
+                format="MPO",
+                save_all=True,
+                append_images=[Image.new("RGB", (120, 160), "gray")],
+            )
+            Image.new("RGB", (12000, 6000), "white").save(paths[2])
+            for path in paths[3:]:
+                Image.new("RGB", (360, 640), "white").save(path)
+            page.locator("#files").set_input_files(paths)
+            hint.wait_for()
+            self.assertFalse(page.locator("#list .primary").first.is_visible())
+            page.locator("#run").click()
+            page.wait_for_function(
+                "document.querySelectorAll('#list [data-state=ready]').length === 5"
+            )
+            for index, size in [(1, (480, 640)), (2, (12000, 6000)), (0, (6048, 8064))]:
+                with page.expect_download() as saved:
+                    page.locator("#list .primary").nth(index).click()
+                self.assertEqual(
+                    saved.value.suggested_filename, f"phone-{index}_branded.jpg"
+                )
+                with Image.open(saved.value.path()) as out:
+                    self.assertEqual(out.size, size)
+                self.assertEqual(page.locator("#title").inner_text(), paths[0].name)
+            page.locator("#list").evaluate("el => el.scrollTop = el.scrollHeight")
+            hint.wait_for(state="hidden")
+            page.locator("#list").evaluate("el => el.scrollTop = 0")
+            hint.wait_for()
+            page.locator("#clear").click()
+            hint.wait_for(state="hidden")
+
     def test_mixed_mobile_batch(self):
         page = self.page
         page.set_viewport_size({"width": 390, "height": 844})
