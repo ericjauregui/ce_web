@@ -150,8 +150,15 @@ export class Storefront extends DurableObject {
     if (!container.running) {
       const { env } = this;
       const studio = isStudio(path);
+      let analyticsReady = false;
       if (!studio) {
-        await container.interceptOutboundHttp("analytics.internal", this.ctx.exports.Analytics());
+        try {
+          await container.interceptOutboundHttp("analytics.internal", this.ctx.exports.Analytics({ props: {} }));
+          analyticsReady = true;
+        } catch (error) {
+          // Keep shopping and email available if the private analytics binding fails.
+          console.error("Analytics binding unavailable", error.name);
+        }
       }
       container.start({
         image: container.images.storefront,
@@ -161,7 +168,7 @@ export class Storefront extends DurableObject {
           ...Object.fromEntries(Object.entries(env).filter(([k, v]) => k.startsWith("BRAND_") && typeof v === "string")),
           BRAND_STUDIO: "1", STOREFRONT_PROXY: "cloudflare",
         } : {
-          ANALYTICS_D1: "1",
+          ANALYTICS_D1: analyticsReady ? "1" : "0",
           DATABASE_URL: env.DATABASE_URL,
           SECRET_KEY: env.SECRET_KEY,
           STOREFRONT_PROXY: "cloudflare",
