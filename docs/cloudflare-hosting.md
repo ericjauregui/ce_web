@@ -4,7 +4,7 @@
 
 ## Database and order email
 
-Run database commands from an authorized shell with the intended direct Neon `DATABASE_URL` already configured. Apply required schema changes before the release. Container startup checks the schema before serving traffic.
+Run database commands from an authorized shell with the intended direct Neon `DATABASE_URL` already configured. Apply required schema changes before the release. Run the schema check before deployment. Container startup and health probes do not connect to Neon.
 
 ```sh
 uv run --frozen python -m scripts.database migrate
@@ -15,6 +15,10 @@ uv run --frozen python -m scripts.database verify --order-number '#CE00000001'
 Use `migrate` only when a release requires it. Replace the example order number with the order being verified. The verification prints order and email states and item counts without exposing customer information.
 
 Checkout commits the order and line items to Neon before sending any receipt. The production outbox saves email jobs with the order and signals `ce-order-email` after commit. `ce-email-delivery` claims jobs through its `ORDER_SITE` service binding, sends them via Microsoft Graph, retries confirmed transient errors, and polls hourly for missed wakes. Review uncertain sends before resending so customers receive one confirmation. The authenticated `/callback-health` route reads outbox status without sending mail.
+
+## Storefront analytics
+
+The storefront container reaches the private `ANALYTICS` D1 binding through an outbound HTTP intercept on `analytics.internal`. There is no public SQL route. The dashboard, browser events, QR counters and HTML status queue use D1. The order and email paths publish a hashed order reference, UTC submission time and optional checkout correlation hash for confirmed conversions. The existing email recovery poll repairs missed confirmations. See the [migration and verification guide](../workers/ce-storefront/analytics/README.md).
 
 ## Public assets and analytics
 
@@ -29,7 +33,7 @@ npx --yes wrangler@4.170.0 r2 object put "ce-assets/site_videos/$owner_version/o
   --remote --content-type video/mp4 --file "$owner_video"
 ```
 
-Checkout, cart, analytics, and private downloads retain the application's cache policy. The Worker enqueues HTML status observations via `waitUntil`, and the consumer batches and deduplicates PostgreSQL writes. Browser analytics still posts separately from navigation. The zone configuration rule **Keep storefront analytics on the manual beacon** disables automatic RUM injection on `californiaearrings.com`. The Flask template's manual beacon feeds the historical Web Analytics site.
+Checkout, cart, analytics, and private downloads retain the application's cache policy. The Worker enqueues HTML status observations via `waitUntil`, and the consumer batches and deduplicates D1 writes. Browser analytics still posts separately from navigation. The zone configuration rule **Keep storefront analytics on the manual beacon** disables automatic RUM injection on `californiaearrings.com`. The Flask template's manual beacon feeds the historical Web Analytics site.
 
 HTML 404s appear in the request status report and omit both browser analytics scripts. In Cloudflare **Observability → Logs**, use the **Containers** dataset for the storefront and filter stdout for `site_analytics_event`. Count rows by `outcome` and chart p50 and p95 of `duration_ms`. The `stored` outcome follows the committed database write. Compare these totals with Cloudflare edge responses for `/api/analytics/event` over the same window. An edge `499` cannot establish the write outcome for an individual request.
 

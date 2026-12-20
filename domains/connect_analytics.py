@@ -10,7 +10,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.engine import Engine
 
-from domains.orders import create_database_engine, database_url_from_env
+from domains.analytics_db import analytics_engine
 
 
 CONNECT_ACTIONS = frozenset({
@@ -35,7 +35,7 @@ connect_event_counts = Table(
 
 class ConnectAnalytics:
     def __init__(self, engine: Engine | None = None) -> None:
-        self.engine = engine or create_database_engine(database_url_from_env())
+        self.engine = engine or analytics_engine()
 
     def create_schema_for_tests(self) -> None:
         if self.engine.dialect.name != "sqlite":

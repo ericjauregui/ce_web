@@ -7,6 +7,7 @@ import re
 from sqlalchemy import func, inspect, select
 
 from domains.orders import OrderRecord
+from domains.conversions import confirmations
 
 
 TARGET_PREFIX = "action:checkout-funnel-"
@@ -52,7 +53,15 @@ def summarize_checkout_funnel(connection, events, start_at, end_at):
     orders_in_range = 0
     converted = set()
     # Some synthetic analytics fixtures own only the analytics schema.
-    if connection.dialect.name != "sqlite" or inspect(connection).has_table("orders"):
+    if getattr(connection.dialect, "is_d1", False):
+        orders_in_range = connection.scalar(select(func.count()).select_from(confirmations).where(
+            confirmations.c.submitted_at >= start_at, confirmations.c.submitted_at < end_at
+        ))
+        if activity:
+            converted = set(connection.scalars(select(starts.c.checkout).select_from(
+                starts.join(confirmations, starts.c.checkout == confirmations.c.checkout)
+            ).distinct()))
+    elif connection.dialect.name != "sqlite" or inspect(connection).has_table("orders"):
         source = OrderRecord.order_metadata["source"].as_string() == "web_checkout"
         order_checkout = OrderRecord.order_metadata[ORDER_CONTEXT_KEY].as_string()
         orders_in_range = connection.scalar(select(func.count()).select_from(OrderRecord).where(

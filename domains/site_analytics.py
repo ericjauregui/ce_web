@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import re
 import secrets
@@ -21,7 +22,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from domains.connect_analytics import connect_event_counts
 from domains.checkout_funnel import TARGET_PREFIX, summarize_checkout_funnel
-from domains.orders import create_database_engine, database_url_from_env
+from domains.analytics_db import analytics_engine
 
 
 ANALYTICS_SESSION_COOKIE = "ce_analytics_session"
@@ -627,7 +628,7 @@ def _click_target_label(target: str) -> str:
 
 class SiteAnalytics:
     def __init__(self, engine: Engine | None = None) -> None:
-        self.engine = engine or create_database_engine(database_url_from_env())
+        self.engine = engine or analytics_engine()
 
     def create_schema_for_tests(self) -> None:
         if self.engine.dialect.name != "sqlite":
@@ -738,6 +739,18 @@ class SiteAnalytics:
 
     def record_queued_request_statuses(self, events: dict[str, tuple[date, str, int]]) -> None:
         if not events:
+            return
+        if getattr(self.engine.dialect, "is_d1", False):
+            # One trigger increments the counter only for a newly accepted UUID.
+            entries = [[key, day.isoformat(), path, status] for key, (day, path, status) in events.items()]
+            with self.engine.begin() as connection:
+                connection.exec_driver_sql("""
+                    INSERT INTO site_request_status_receipts(event_id,event_date,page_path,status_code)
+                    SELECT value->>0, value->>1, value->>2, value->>3 FROM json_each(?) WHERE true
+                    ON CONFLICT(event_id) DO NOTHING
+                """, (json.dumps(entries),))
+                connection.exec_driver_sql("DELETE FROM site_request_status_receipts WHERE event_date < ?",
+                    ((datetime.now(PACIFIC_TIME).date() - timedelta(days=7)).isoformat(),))
             return
         counts = site_request_status_daily_counts
         receipts = site_request_status_receipts
@@ -1138,43 +1151,49 @@ class SiteAnalytics:
                 .limit(10)
             ).all()
 
+            d1 = getattr(connection.dialect, "is_d1", False)
+            connect = connect_event_counts
+            request_status = site_request_status_daily_counts
+            if d1:
+                connect = connect.to_metadata(MetaData(), name="all_connect_counts")
+                request_status = request_status.to_metadata(MetaData(), name="all_request_counts")
             connect_rows = []
             connect_total = 0
             if (
                 page_filter in {"all", "trade-shows", "path:/connect"}
-                and inspect(connection).has_table(connect_event_counts.name)
+                and (d1 or inspect(connection).has_table(connect.name))
             ):
                 connect_total = int(connection.execute(
-                    select(func.sum(connect_event_counts.c.count)).where(
-                        connect_event_counts.c.event_date >= start_date,
-                        connect_event_counts.c.event_date <= end_date,
+                    select(func.sum(connect.c.count)).where(
+                        connect.c.event_date >= start_date,
+                        connect.c.event_date <= end_date,
                     )
                 ).scalar_one() or 0)
                 connect_event_name = func.coalesce(
-                    func.nullif(func.trim(connect_event_counts.c.trade_show_name), ''), 'Generic')
+                    func.nullif(func.trim(connect.c.trade_show_name), ''), 'Generic')
                 connect_rows = connection.execute(
                     select(
-                        connect_event_counts.c.trade_show_key,
+                        connect.c.trade_show_key,
                         connect_event_name.label('trade_show_name'),
-                        connect_event_counts.c.action,
-                        func.sum(connect_event_counts.c.count).label("count"),
+                        connect.c.action,
+                        func.sum(connect.c.count).label("count"),
                     )
                     .where(
-                        connect_event_counts.c.event_date >= start_date,
-                        connect_event_counts.c.event_date <= end_date,
+                        connect.c.event_date >= start_date,
+                        connect.c.event_date <= end_date,
                     )
                     .group_by(
-                        connect_event_counts.c.trade_show_key,
+                        connect.c.trade_show_key,
                         connect_event_name,
-                        connect_event_counts.c.action,
+                        connect.c.action,
                     )
-                    .order_by(func.sum(connect_event_counts.c.count).desc(),
-                              connect_event_counts.c.trade_show_key,
+                    .order_by(func.sum(connect.c.count).desc(),
+                              connect.c.trade_show_key,
                               connect_event_name,
-                              connect_event_counts.c.action)
+                              connect.c.action)
                 ).all()
 
-            request_status = site_request_status_daily_counts
+
             request_conditions = [
                 request_status.c.event_date >= start_date,
                 request_status.c.event_date <= end_date,

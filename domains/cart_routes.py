@@ -23,6 +23,7 @@ from domains.cart import (
 )
 from domains.catalog import products_by_code
 from domains.checkout_funnel import checkout_context
+from domains.conversions import publish_confirmations
 from domains.emailing import OrderEmailDeliveryError
 from domains.emailing import build_order_csv
 from domains.order_email_delivery import email_worker_enabled, register_order_email_delivery, wake_order_email_worker
@@ -553,6 +554,7 @@ def register_cart_routes(
         if created.created and worker_delivery:
             wake_order_email_worker()
 
+        publish_confirmations(order=order)
         if not created.created or worker_delivery:
             session["cart"] = {}
             session["cart_notes"] = {}

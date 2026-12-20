@@ -70,3 +70,8 @@ class_name = "Storefront"
 [exports.Storefront]
 type = "durable-object"
 storage = "sqlite"
+
+[[d1_databases]]
+binding = "ANALYTICS"
+database_name = "ce-storefront-analytics"
+database_id = "54c4e860-996c-4835-817e-1283050a1099"

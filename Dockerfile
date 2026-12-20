@@ -25,4 +25,4 @@ USER storefront
 EXPOSE 8080
 
 # Migrations run separately before deployment. A container may restart at any time.
-CMD ["sh", "-ec", "if [ x$BRAND_STUDIO = x1 ]; then exec .venv/bin/gunicorn --workers 1 --threads 6 --timeout 60 --bind 0.0.0.0:8080 'domains.brand_media:create_app()'; fi; .venv/bin/python -m scripts.database check; exec .venv/bin/gunicorn --workers 1 --threads 2 --timeout 60 --bind 0.0.0.0:8080 app:app"]
+CMD ["sh", "-ec", "if [ x$BRAND_STUDIO = x1 ]; then exec .venv/bin/gunicorn --workers 1 --threads 6 --timeout 60 --bind 0.0.0.0:8080 'domains.brand_media:create_app()'; fi; exec .venv/bin/gunicorn --workers 1 --threads 2 --timeout 60 --bind 0.0.0.0:8080 app:app"]

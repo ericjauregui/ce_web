@@ -1,4 +1,5 @@
-import { DurableObject } from "cloudflare:workers";
+import { query } from "./analytics/binding.mjs";
+import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import assetVersions from "./asset-versions.generated.json";
 
 const PORT = 8080;
@@ -78,6 +79,12 @@ async function staticResponse(request, env, url) {
   return result;
 }
 
+export class Analytics extends WorkerEntrypoint {
+  fetch(request) {
+    return query(this.env.ANALYTICS, request);
+  }
+}
+
 export class Storefront extends DurableObject {
   starting;
   ready = false;
@@ -143,6 +150,9 @@ export class Storefront extends DurableObject {
     if (!container.running) {
       const { env } = this;
       const studio = isStudio(path);
+      if (!studio) {
+        await container.interceptOutboundHttp("analytics.internal", this.ctx.exports.Analytics());
+      }
       container.start({
         image: container.images.storefront,
         instance: studio ? "standard-4" : "basic",
@@ -151,6 +161,7 @@ export class Storefront extends DurableObject {
           ...Object.fromEntries(Object.entries(env).filter(([k, v]) => k.startsWith("BRAND_") && typeof v === "string")),
           BRAND_STUDIO: "1", STOREFRONT_PROXY: "cloudflare",
         } : {
+          ANALYTICS_D1: "1",
           DATABASE_URL: env.DATABASE_URL,
           SECRET_KEY: env.SECRET_KEY,
           STOREFRONT_PROXY: "cloudflare",

@@ -6,6 +6,7 @@ import re
 import secrets
 from http.client import HTTPException, HTTPSConnection
 
+from domains.conversions import publish_confirmations
 from flask import abort, current_app, jsonify, request
 
 from domains.emailing import _load_email_settings, make_order_email_payload
@@ -65,6 +66,7 @@ def register_order_email_delivery(app, get_repository):
         repository = get_repository()
         claimed = repository.claim_email_job()
         if claimed is None:
+            publish_confirmations(repository=repository)
             return "", 204
         job_id, lease, order = claimed
         try:
