@@ -271,7 +271,7 @@
           <p>Response percentages exclude likely probes · View request details</p>
         </div>
       </summary>
-      <p class="analytics-empty">Recognized scanner 404s are discarded. Successful responses stay available for review. Missing storefront links keep path details for 90 days and other missing paths for 30 days. Daily totals remain after details expire.</p>
+      <p class="analytics-empty">Recognized scanner and routine discovery 404s are discarded. Successful responses stay available for review. Missing storefront links keep path details for 90 days and other missing paths for 30 days. Daily totals remain after details expire.</p>
       {% if analytics.request_status.expired %}<p class="analytics-empty">{{ '{:,}'.format(analytics.request_status.expired) }} missing requests in this range have expired path details.</p>{% endif %}
       <p class="analytics-empty">Response percentages exclude likely probes.</p>
       <p class="analytics-empty">These are server requests, not a count of human visitors. Probe labels are based on recognizable URL patterns; other requests may also include bots.</p>

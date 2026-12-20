@@ -31,8 +31,11 @@ placeholder as a real link. Check both daily tables and receipt replay with
 synthetic data, including both Pacific date boundaries. Verify dashboard totals
 and path review separately. Public traffic must never trigger maintenance.
 
-The first run scans both D1 daily tables and removes recognized scanner 404s
-and their queue receipts. Later runs consider dates older than 30 complete
+The first run of each retention policy scans both D1 daily tables and removes
+recognized scanner and routine discovery 404s and their queue receipts. Only
+rows with retained paths can be reclassified. A change to RETENTION_KEY in
+the Worker triggers that scan. Check the probes and discovery counts in the
+completion log. Later runs consider dates older than 30 complete
 Pacific days. Storefront paths such as products and team links keep 90 days.
 Each batch sums expired ordinary counts by day and dashboard group under
 `@expired:<group>` and deletes the originals atomically. Exact path filters
@@ -42,3 +45,9 @@ are outside this cleanup.
 Check Worker logs for `Status retention completed`. Only success advances the
 visitor activity object's day marker. An interrupted run retries on the next
 cron tick. Never reset the marker to repair individual totals.
+
+When changing filters, check for missed queue replays, stale container versions,
+false positives on downloads, product links and unrelated assets, and retries
+that change totals twice. Check discovery misses separately from successful
+responses. A redirect must not shadow an active SKU or turn arbitrary missing
+products into valid catalog pages.

@@ -19,6 +19,26 @@ class CatalogJourneyE2ETests(BaseE2ETest):
         search.press("Enter")
         self.page.wait_for_url(f"**/?q={query}")
 
+    def test_old_product_links_and_null_recover_without_masking_unknown_products(self):
+        from domains.legacy_products import LEGACY_PRODUCT_SLUGS
+
+        client = self.page.request
+        self.assertEqual(len(LEGACY_PRODUCT_SLUGS), 86)
+        for slug in sorted(LEGACY_PRODUCT_SLUGS):
+            response = client.get(self.base_url + "/product/" + slug, max_redirects=0)
+            self.assertEqual(response.status, 301, slug)
+            self.assertEqual(response.headers["location"], "/product/" + slug.split("-")[0].upper())
+        missing = client.get(self.base_url + "/product/101sb-unrecognized-slug", max_redirects=0)
+        self.assertEqual(missing.status, 404)
+        fallback = client.get(self.base_url + "/product/null?private=discard", max_redirects=0)
+        self.assertEqual(fallback.status, 302)
+        self.assertEqual(fallback.headers["location"], "/")
+        self.goto("/product/null")
+        self.assertEqual(urlparse(self.page.url).path, "/")
+        self.goto("/product/101sb-petite-double-round-cz-screwback-stud")
+        self.assertEqual(urlparse(self.page.url).path, "/product/101SB")
+        self.assertTrue(self.page.locator('link[rel="canonical"]').get_attribute("href").endswith("/product/101SB"))
+
     def test_collection_expands_in_place_with_saved_cart_and_retry(self) -> None:
         requests = []
 

@@ -38,6 +38,8 @@ def main():
         store.record_queued_request_statuses(events)
         store.record_queued_request_statuses(events)
         store.record_queued_request_statuses({str(uuid4()): (day, "/.env", 404)})
+        store.record_queued_request_statuses({str(uuid4()): (day, "/ads.txt", 404),
+                                              str(uuid4()): (day, "/.pgpass", 404)})
         today = day + timedelta(days=1)
         with store.engine.begin() as conn:
             assert conn.exec_driver_sql("SELECT count(*) FROM site_request_status_receipts").scalar() == 100
@@ -45,6 +47,7 @@ def main():
                                  (str(uuid4()), day, "/.env"))
             for table in ("site_request_status_daily_counts", "legacy_site_request_status_daily_counts"):
                 for age, path, status in [(1, "/wp-login.php", 404), (1, "/wp-login.php", 200),
+                        (1, "/apple-touch-icon.png", 404), (1, "/terraform.tfvars", 404),
                         (30, "/recent", 404), (31, "/old", 404), (31, "/other-old", 404),
                         (90, "/product/missing", 404), (91, "/team/former", 404)]:
                     conn.exec_driver_sql(f"INSERT INTO {table} VALUES (?,?,?,2)",
@@ -64,8 +67,8 @@ def main():
         assert client.post(endpoint).status_code == 404
         headers = {"Authorization": "Bearer synthetic-queue"}
         result = client.post(endpoint + "?initial=1", headers=headers).get_json()
-        assert result == {"probes": 40005, "expired": 20012}, result
-        assert client.post(endpoint, headers=headers).get_json() == {"probes": 0, "expired": 0}
+        assert result == {"probes": 40009, "discovery": 4, "expired": 20012}, result
+        assert client.post(endpoint, headers=headers).get_json() == {"probes": 0, "discovery": 0, "expired": 0}
         with store.engine.begin() as conn:
             assert conn.exec_driver_sql("SELECT count(*) FROM site_request_status_receipts").scalar() == 100
             assert dict(conn.exec_driver_sql("SELECT page_path,sum(request_count) FROM all_request_counts GROUP BY page_path").all()) == {

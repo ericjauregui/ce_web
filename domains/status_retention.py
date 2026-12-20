@@ -3,7 +3,7 @@ import json
 from datetime import date, timedelta
 
 from domains.analytics_db import _request
-from domains.site_analytics import is_probe_404
+from domains.site_analytics import is_discovery_path, discard_request_status
 
 
 def _bucket(path):
@@ -52,7 +52,7 @@ def prune_statuses(today: date, *, initial: bool):
     recent = (today - timedelta(days=30)).isoformat()
     site = (today - timedelta(days=90)).isoformat()
     end = (today + timedelta(days=1)).isoformat() if initial else recent
-    totals = {"probes": 0, "expired": 0}
+    totals = {"probes": 0, "discovery": 0, "expired": 0}
     for table in ("site_request_status_daily_counts", "legacy_site_request_status_daily_counts"):
         cursor = ("", "")
         while True:
@@ -66,8 +66,8 @@ def prune_statuses(today: date, *, initial: bool):
                 break
             keys = []
             for day, path, count in rows:
-                if is_probe_404(path, 404):
-                    totals["probes"] += count
+                if discard_request_status(path, 404):
+                    totals["discovery" if is_discovery_path(path) else "probes"] += count
                     keys.append([day, path, None])
                 elif day < (site if _site_link(path) else recent):
                     totals["expired"] += count
@@ -78,7 +78,7 @@ def prune_statuses(today: date, *, initial: bool):
     if initial:
         receipts = _request("SELECT event_id,page_path FROM site_request_status_receipts WHERE status_code=404",
                             [[]])["rows"]
-        ids = [key for key, path in receipts if path and is_probe_404(path, 404)]
+        ids = [key for key, path in receipts if path and discard_request_status(path, 404)]
         for start in range(0, len(ids), 800):
             _request("DELETE FROM site_request_status_receipts WHERE status_code=404 AND event_id IN "
                      "(SELECT value FROM json_each(?))", [[json.dumps(ids[start:start + 800])]])

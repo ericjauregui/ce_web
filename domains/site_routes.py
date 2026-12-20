@@ -22,6 +22,7 @@ from domains.connect import (
 )
 from domains.connect_analytics import CONNECT_ACTIONS, ConnectAnalytics
 from domains.file_cache import load_json_cached
+from domains.legacy_products import LEGACY_PRODUCT_SLUGS
 from domains.homepage import (
     COLLECTION_PREVIEW_SIZE, build_catalog_sections, build_homepage_context, load_latest_reels,
     prepare_catalog_sections,
@@ -30,7 +31,7 @@ from domains.reels import load_website_reels
 from domains.orders import DatabaseConfigurationError
 from domains.site_analytics import (
     ANALYTICS_SESSION_COOKIE, EVENT_TYPES, PACIFIC_TIME, SiteAnalytics, normalize_click_target,
-    is_probe_404, normalize_campaign_value, normalize_page_context, normalize_page_path,
+    discard_request_status, normalize_campaign_value, normalize_page_context, normalize_page_path,
     normalize_referrer_host, resolve_dashboard_range, session_id_digest,
 )
 from domains.team import build_member_vcard, build_team_members, ensure_team_qr_assets
@@ -151,6 +152,10 @@ def register_site_routes(
     def product_detail(product_code: str):
         products = load_products()
         product = find_product_by_code(products, product_code)
+        if not product and product_code.lower() == "null":
+            return redirect(url_for("index"), code=302)
+        if not product and product_code.lower() in LEGACY_PRODUCT_SLUGS:
+            product = find_product_by_code(products, product_code.split("-", 1)[0])
         if not product:
             abort(404)
 
@@ -487,7 +492,7 @@ def register_site_routes(
 
         if queued_status_token:
             path = normalize_page_path(request.path)
-            if path and not is_probe_404(path, response.status_code):
+            if path and not discard_request_status(path, response.status_code):
                 response.headers["X-Storefront-Status-Path"] = path
             return response
 

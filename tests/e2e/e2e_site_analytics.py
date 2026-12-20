@@ -517,12 +517,15 @@ class SiteAnalyticsDashboardE2ETests(BaseE2ETest):
             '/assets/index.js.map', '/storage/logs/laravel.log', '/app_dev.php/_profiler/phpinfo')
         scanner_paths = ('/wp-json/wp/v2/users', '/blog/wp/v2/users',
             '/2019/wp-includes/wlwmanifest.xml', '/livewire/update', '/magento_version')
-        other_paths = ('/apple-touch-icon.png', '/contact-us', '/blog/', '/security.txt', '/assets/app.js')
+        ignored = ('/apple-touch-icon.png', '/security.txt', '/ads.txt', '/.well-known/traffic-advice',
+                   '/.vscode/sftp.json', '/terraform.tfvars', '/gcp-credentials.json', '/website.zip',
+                   '/.pgpass', '/product/101SB.map', '/.well-known/cf-custom-hostname-challenge/test')
+        other_paths = ('/contact-us', '/blog/', '/assets/app.js', '/catalogue.zip', '/products.json')
         with self.analytics.engine.begin() as connection:
             connection.execute(site_request_status_daily_counts.delete())
         client = self._playwright_context.request.new_context()
         try:
-            for path in (*sensitive_paths, *scanner_paths, *other_paths):
+            for path in (*sensitive_paths, *scanner_paths, *ignored, *other_paths):
                 self.assertEqual(client.get(self.base_url + path).status, 404)
         finally:
             client.dispose()

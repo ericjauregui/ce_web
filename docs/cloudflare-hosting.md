@@ -27,7 +27,7 @@ npx --yes wrangler@4.170.0 r2 object put "ce-assets/site_videos/$owner_version/o
 
 Checkout, cart, analytics, and private downloads retain the application's cache policy. The Worker enqueues HTML status observations via `waitUntil`, and the consumer batches and deduplicates D1 writes. Browser analytics still posts separately from navigation. The zone configuration rule **Keep storefront analytics on the manual beacon** disables automatic RUM injection on `californiaearrings.com`. The Flask template's manual beacon feeds the historical Web Analytics site.
 
-HTML 404s omit both browser analytics scripts. The storefront drops recognized scanner 404s before queueing. The consumer also ignores replayed scanner misses. Successful HTML responses remain reviewable. Once per Pacific day the existing five-minute cron runs [request retention](../workers/ce-storefront/analytics/README.md#request-retention-checks).
+HTML 404s omit both browser analytics scripts. The storefront drops recognized scanner and routine discovery 404s before queueing. The consumer applies the same filters on replay. Successful HTML responses remain reviewable. Once per Pacific day the existing five-minute cron runs [request retention](../workers/ce-storefront/analytics/README.md#request-retention-checks).
 
 In Cloudflare **Observability → Logs**, use the **Containers** dataset for the storefront and filter stdout for `site_analytics_event`. Count rows by `outcome` and chart p50 and p95 of `duration_ms`. The `stored` outcome follows the committed database write. Compare these totals with Cloudflare edge responses for `/api/analytics/event` over the same window. An edge `499` cannot establish the write outcome for an individual request.
 

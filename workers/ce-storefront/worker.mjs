@@ -6,6 +6,8 @@ const PORT = 8080;
 const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 const VISIT_WARM_WINDOW_MS = 24 * 60 * 60 * 1000;
 const PRIVATE_CACHE = "private, no-store, max-age=0";
+// A new policy needs one complete sweep, even if an earlier version ran today.
+const RETENTION_KEY = "statusRetentionDay:v2";
 const RETENTION_PATH = "/internal/status-retention";
 const STATUS_PATH = "/internal/site-request-status";
 const OWNER_VIDEO = "assets/trade-shows/owner-welcome.mp4";
@@ -147,11 +149,11 @@ export class Storefront extends DurableObject {
   }
 
   async lastRetentionDay() {
-    return this.ctx.storage.get("statusRetentionDay");
+    return this.ctx.storage.get(RETENTION_KEY);
   }
 
   async markRetentionDay(day) {
-    await this.ctx.storage.put("statusRetentionDay", day);
+    await this.ctx.storage.put(RETENTION_KEY, day);
   }
 
   async hasRecentVisit() {
@@ -247,10 +249,10 @@ export default {
         method: "POST", headers: { Authorization: `Bearer ${env.SITE_STATUS_QUEUE_TOKEN}` },
       }));
       if (!response.ok) throw new Error(`Status retention failed: ${response.status}`);
-      const { probes, expired } = await response.json();
-      if (![probes, expired].every(Number.isSafeInteger)) throw new Error("Missing retention totals");
+      const { probes, discovery, expired } = await response.json();
+      if (![probes, discovery, expired].every(Number.isSafeInteger)) throw new Error("Missing retention totals");
       await activity.markRetentionDay(day);
-      console.info("Status retention completed", { day, probes, expired });
+      console.info("Status retention completed", { day, probes, discovery, expired });
     }
     if (!await activity.hasRecentVisit()) {
       console.info("Storefront keep-warm skipped: no recent visit");

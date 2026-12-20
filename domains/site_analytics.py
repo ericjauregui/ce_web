@@ -306,6 +306,56 @@ def normalize_page_path(value: object) -> str | None:
     return path
 
 
+def is_discovery_path(path: str) -> bool:
+    """Optional browser icons, metadata and automated service discovery."""
+    lower = path.lower()
+    return (lower.startswith("/.well-known/") or lower in {
+        "/ads.txt", "/app-ads.txt", "/llms.txt", "/llms-full.txt", "/security.txt",
+        "/manifest.json", "/site.webmanifest", "/favicon.png", "/favicon.ico.png",
+        "/sitemap_index.xml", "/sitemap-index.xml", "/sitemap.xml.gz", "/sitemap.txt",
+    } or bool(re.fullmatch(r"/apple-touch-icon(?:-\d+x\d+)?(?:-precomposed)?\.png", lower)))
+
+
+def _deployment_probe(lower: str, filename: str) -> bool:
+    # Keep ordinary product URLs, assets, downloads and unknown JSON/ZIP links.
+    if lower.startswith(("/product/", "/team/", "/download/", "/assets/", "/static/")):
+        return False
+    if lower.startswith("/.") and not lower.startswith("/.well-known"):
+        return True
+    if re.search(r"(?:credentials?|(?:^|[._-])secrets?(?:$|[._-])|passwd|privatekey|service[-_]?account|authorized_keys|"
+                 r"\.tfvars|\.tfstate|\.env[._]|_history$)", filename):
+        return True
+    if filename.endswith((".key", ".pem", ".ovpn", ".ppk", ".php~", ".axd", ".log", ".sql.gz",
+                          ".cfg", ".conf", ".ini", ".properties", ".toml", ".config", ".hcl")):
+        return True
+    if re.fullmatch(r"(?:[a-z0-9_.-]+[._-])?(?:config(?:s|uration)?|settings|env|docker-compose|"
+                    r"compose|serverless|appspec|buildspec|wp-config|firebase|aws|gcp|sftp|"
+                    r"google-services|keyfile|amplify|database|databases|application)"
+                    r"(?:[._-][a-z0-9_-]+)*\.(?:js|ts|py|rb|xml|ya?ml|json|txt|bak|example|inc)", filename):
+        return True
+    if re.fullmatch(r"(?:backups?|db|database|data|public_html|htdocs|html|web|app|website|"
+                    r"(?:backup-)?californiaearrings(?:\.com)?(?:\.backup)?)"
+                    r"(?:\.(?:zip|7z|rar|tar(?:\.gz)?|bak|tgz))", filename):
+        return True
+    return (lower.startswith(("/config/", "/etc/", "/_darcs/", "/cvs/", "/wp-config.",
+                             "/debug/pprof/", "/_debugbar/", "/__clockwork/"))
+            or lower in {"/app/etc/local.xml", "/media/system/js/core.js", "/v2/_catalog",
+                         "/debug/vars", "/grafana/provisioning/datasources/default.yml",
+                         "/latest/meta-data/iam/security-credentials"}
+            or filename in {
+                "jenkinsfile", "procfile", "vagrantfile", "makefile", "gemfile", "pipfile",
+                "rakefile", "error_log", "_netrc", "_environment", "oai_config_list", "wp-config",
+                "backup", "backups", "config", "configs", "configprops", "aws-exports.js", "__env.js", "schema.prisma",
+                "bitbucket-pipelines.yml", "azure-pipelines.yml", "gitlab-ci.yml", "dockerrun.aws.json",
+                "amplifyconfiguration.json", "awsconfiguration.json", "googleservice-info.plist",
+                "filezilla.xml", "recentservers.xml", "robomongo.json", "ftpsync.settings",
+                "awsconfig.json", "sa.json", "key.json", "token.json", "mcp.json", "google-key.json",
+                "vercel.json", "launchsettings.json", "litellm.yaml", "aider.conf.yml",
+                "alertmanager.yml", "prometheus.yml", "phpunit.xml", "local_settings.py",
+                "firebase-adminsdk.json", "gcp-key.json", "gcp-sa.json", "firebase-key.json",
+            })
+
+
 def classify_request_path(path: str) -> tuple[str, str]:
     """Recognize likely probes by path, without asserting visitor identity or intent.
 
@@ -369,13 +419,17 @@ def classify_request_path(path: str) -> tuple[str, str]:
                      '/node_modules', '/vendor'}
         or lower.startswith('/vendor/phpunit/') or filename == '.ds_store'):
         return 'scanner_probe', 'Other software probes'
+    if lower.endswith('.map'):
+        return 'scanner_probe', 'Source map probes'
+    if _deployment_probe(lower, filename):
+        return 'sensitive_probe', 'Development or deployment files'
     if lower in {'/download/order/file.pdf', '/download/order/file.csv'}:
         return 'other', 'Private download: denied or missing'
     return 'other', 'Other missing page'
 
 
-def is_probe_404(path: str, status: int) -> bool:
-    return status == 404 and classify_request_path(path)[0] != "other"
+def discard_request_status(path: str, status: int) -> bool:
+    return status == 404 and (is_discovery_path(path) or classify_request_path(path)[0] != "other")
 
 
 def _request_status_summary(rows, *, review_page: object) -> dict[str, object]:
@@ -731,7 +785,7 @@ class SiteAnalytics:
         if not safe_path or status_code not in {200, 404}:
             raise ValueError("Invalid page response status")
 
-        if is_probe_404(safe_path, status_code):
+        if discard_request_status(safe_path, status_code):
             return
         table = site_request_status_daily_counts
         insert = postgres_insert if self.engine.dialect.name == "postgresql" else sqlite_insert
@@ -749,7 +803,7 @@ class SiteAnalytics:
             connection.execute(statement)
 
     def record_queued_request_statuses(self, events: dict[str, tuple[date, str, int]]) -> None:
-        events = {key: event for key, event in events.items() if not is_probe_404(event[1], event[2])}
+        events = {key: event for key, event in events.items() if not discard_request_status(event[1], event[2])}
         if not events:
             return
         if getattr(self.engine.dialect, "is_d1", False):
