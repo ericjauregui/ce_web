@@ -30,7 +30,7 @@ from domains.reels import load_website_reels
 from domains.orders import DatabaseConfigurationError
 from domains.site_analytics import (
     ANALYTICS_SESSION_COOKIE, EVENT_TYPES, PACIFIC_TIME, SiteAnalytics, normalize_click_target,
-    normalize_campaign_value, normalize_page_context, normalize_page_path,
+    is_probe_404, normalize_campaign_value, normalize_page_context, normalize_page_path,
     normalize_referrer_host, resolve_dashboard_range, session_id_digest,
 )
 from domains.team import build_member_vcard, build_team_members, ensure_team_qr_assets
@@ -72,11 +72,20 @@ def register_site_routes(
     site_analytics_lock = Lock()
     queued_status_token = os.getenv("SITE_STATUS_QUEUE_TOKEN", "")
 
-    @app.post("/internal/site-request-status")
-    def queued_site_request_status():
+    def require_status_token():
         supplied = request.headers.get("Authorization", "").removeprefix("Bearer ")
         if not queued_status_token or not secrets.compare_digest(supplied.encode(), queued_status_token.encode()):
             abort(404)
+
+    @app.post("/internal/status-retention")
+    def status_retention():
+        require_status_token()
+        from domains.status_retention import prune_statuses
+        return prune_statuses(datetime.now(PACIFIC_TIME).date(), initial=request.args.get("initial") == "1")
+
+    @app.post("/internal/site-request-status")
+    def queued_site_request_status():
+        require_status_token()
         body = request.get_json(silent=True)
         if not isinstance(body, list) or not 1 <= len(body) <= 100:
             abort(400)
@@ -478,7 +487,7 @@ def register_site_routes(
 
         if queued_status_token:
             path = normalize_page_path(request.path)
-            if path:
+            if path and not is_probe_404(path, response.status_code):
                 response.headers["X-Storefront-Status-Path"] = path
             return response
 

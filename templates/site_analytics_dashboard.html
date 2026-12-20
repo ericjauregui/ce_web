@@ -271,7 +271,9 @@
           <p>Response percentages exclude likely probes · View request details</p>
         </div>
       </summary>
-      <p class="analytics-empty">HTML GET requests; likely scanner probes excluded from the percentages below.</p>
+      <p class="analytics-empty">Recognized scanner 404s are discarded. Successful responses stay available for review. Missing storefront links keep path details for 90 days and other missing paths for 30 days. Daily totals remain after details expire.</p>
+      {% if analytics.request_status.expired %}<p class="analytics-empty">{{ '{:,}'.format(analytics.request_status.expired) }} missing requests in this range have expired path details.</p>{% endif %}
+      <p class="analytics-empty">Response percentages exclude likely probes.</p>
       <p class="analytics-empty">These are server requests, not a count of human visitors. Probe labels are based on recognizable URL patterns; other requests may also include bots.</p>
       {% if analytics.request_status.all_total %}
       {% if analytics.request_status.total %}
@@ -305,10 +307,10 @@
         <thead><tr><th>Most requested probe paths</th><th>Pattern</th><th class="analytics-number">404s</th><th class="analytics-number">200s</th></tr></thead>
         <tbody>{% for page in analytics.request_status.probe_pages %}<tr><td class="analytics-path">{{ page.path }}</td><td>{{ page.reason }}</td><td class="analytics-number">{{ '{:,}'.format(page.not_found) }}</td><td class="analytics-number">{{ '{:,}'.format(page.success) }}</td></tr>{% endfor %}</tbody>
       </table></div>
-      {% else %}<p class="analytics-empty">No likely scanner probes were recognized in this range.</p>{% endif %}
+      {% else %}<p class="analytics-empty">No likely scanner probes were retained in this range.</p>{% endif %}
       <details id="request-review-details" {% if 'request_page' in request.args %}open{% endif %}>
         <summary>Review all missing pages and probe paths ({{ '{:,}'.format(analytics.request_status.review.path_count) }} paths)</summary>
-        <p class="analytics-empty">Page {{ analytics.request_status.review.page }} of {{ analytics.request_status.review.page_count }}. Includes every recorded 404 path and any recognized probe path returning 200, within the selected filters.</p>
+        <p class="analytics-empty">Page {{ analytics.request_status.review.page }} of {{ analytics.request_status.review.page_count }}. Includes each retained 404 path and any recognized probe path returning 200, within the selected filters.</p>
         <div class="analytics-table-wrap"><table class="analytics-table" id="request-review">
           <thead><tr><th>Page</th><th>Pattern</th><th class="analytics-number">404s</th><th class="analytics-number">200s</th></tr></thead>
           <tbody>{% for page in analytics.request_status.review.rows %}<tr data-request-kind="{{ page.kind }}"><td class="analytics-path">{{ page.path }}</td><td>{{ page.reason }}</td><td class="analytics-number">{{ '{:,}'.format(page.not_found) }}</td><td class="analytics-number">{{ '{:,}'.format(page.success) }}</td></tr>{% endfor %}</tbody>

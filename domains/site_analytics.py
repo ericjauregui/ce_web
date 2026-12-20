@@ -374,6 +374,10 @@ def classify_request_path(path: str) -> tuple[str, str]:
     return 'other', 'Other missing page'
 
 
+def is_probe_404(path: str, status: int) -> bool:
+    return status == 404 and classify_request_path(path)[0] != "other"
+
+
 def _request_status_summary(rows, *, review_page: object) -> dict[str, object]:
     """Keep raw totals, separate recognized probes, and paginate every review path."""
     counts = {200: 0, 404: 0}
@@ -383,10 +387,15 @@ def _request_status_summary(rows, *, review_page: object) -> dict[str, object]:
         'scanner_probe': {'label': 'Other scanner probes', 'success': 0, 'not_found': 0},
     }
     paths = {}
+    expired = 0
     for row in rows:
         count = int(row.count or 0)
         status = int(row.status_code)
-        # Defense in depth for historical download paths; counts are never removed.
+        if status == 404 and row.page_path.startswith("@expired:"):
+            expired += count
+            counts[404] += count
+            other_counts[404] += count
+            continue
         path = normalize_page_path(row.page_path) or '[Unreportable path]'
         kind, reason = classify_request_path(path)
         counts[status] += count
@@ -422,7 +431,7 @@ def _request_status_summary(rows, *, review_page: object) -> dict[str, object]:
         'success_percent': _format_percentage(other_counts[200], other_total),
         'not_found_percent': _format_percentage(other_counts[404], other_total),
         'not_found_pages': other_missing[:8],
-        'all_total': all_total, 'all_success_count': counts[200],
+        'expired': expired, 'all_total': all_total, 'all_success_count': counts[200],
         'all_not_found_count': counts[404], 'probe_total': probe_total,
         'all_percent': _format_percentage(all_total, all_total),
         'all_success_percent': _format_percentage(counts[200], all_total),
@@ -542,13 +551,13 @@ def _page_filter_label(page_filter: str) -> str:
 
 def _request_page_filter_clause(requests, page_filter: str):
     if page_filter == "home":
-        return requests.c.page_path == "/"
+        return requests.c.page_path.in_(("/", "@expired:home"))
     if page_filter == "cart":
-        return requests.c.page_path.in_(("/cart", "/checkout"))
+        return requests.c.page_path.in_(("/cart", "/checkout", "@expired:cart"))
     if page_filter == "team":
-        return or_(requests.c.page_path == "/team", requests.c.page_path.like("/team/%"))
+        return or_(requests.c.page_path.in_(("/team", "@expired:team")), requests.c.page_path.like("/team/%"))
     if page_filter == "trade-shows":
-        return requests.c.page_path.in_(("/connect", "/trade-shows"))
+        return requests.c.page_path.in_(("/connect", "/trade-shows", "@expired:trade-shows"))
     if page_filter.startswith("path:"):
         path = normalize_page_path(page_filter[5:])
         return requests.c.page_path == path if path else literal(False)
@@ -722,6 +731,8 @@ class SiteAnalytics:
         if not safe_path or status_code not in {200, 404}:
             raise ValueError("Invalid page response status")
 
+        if is_probe_404(safe_path, status_code):
+            return
         table = site_request_status_daily_counts
         insert = postgres_insert if self.engine.dialect.name == "postgresql" else sqlite_insert
         statement = insert(table).values(
@@ -738,6 +749,7 @@ class SiteAnalytics:
             connection.execute(statement)
 
     def record_queued_request_statuses(self, events: dict[str, tuple[date, str, int]]) -> None:
+        events = {key: event for key, event in events.items() if not is_probe_404(event[1], event[2])}
         if not events:
             return
         if getattr(self.engine.dialect, "is_d1", False):

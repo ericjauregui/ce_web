@@ -6,6 +6,7 @@ const PORT = 8080;
 const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 const VISIT_WARM_WINDOW_MS = 24 * 60 * 60 * 1000;
 const PRIVATE_CACHE = "private, no-store, max-age=0";
+const RETENTION_PATH = "/internal/status-retention";
 const STATUS_PATH = "/internal/site-request-status";
 const OWNER_VIDEO = "assets/trade-shows/owner-welcome.mp4";
 const VIDEO_HEADERS = ["Range", "If-Range", "If-None-Match", "If-Modified-Since", "If-Match", "If-Unmodified-Since"];
@@ -145,6 +146,14 @@ export class Storefront extends DurableObject {
     await this.ctx.storage.put("lastVisit", Date.now());
   }
 
+  async lastRetentionDay() {
+    return this.ctx.storage.get("statusRetentionDay");
+  }
+
+  async markRetentionDay(day) {
+    await this.ctx.storage.put("statusRetentionDay", day);
+  }
+
   async hasRecentVisit() {
     const lastVisit = await this.ctx.storage.get("lastVisit");
     return lastVisit !== undefined && Date.now() - lastVisit < VISIT_WARM_WINDOW_MS;
@@ -228,7 +237,22 @@ export class Storefront extends DurableObject {
 
 export default {
   async scheduled(_controller, env) {
-    if (!await storefrontActivity(env).hasRecentVisit()) {
+    const activity = storefrontActivity(env);
+    const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date());
+    const previous = await activity.lastRetentionDay();
+    if (previous !== day) {
+      const url = new URL(RETENTION_PATH, "https://storefront.invalid");
+      if (!previous) url.searchParams.set("initial", "1");
+      const response = await storefront(env).fetch(new Request(url, {
+        method: "POST", headers: { Authorization: `Bearer ${env.SITE_STATUS_QUEUE_TOKEN}` },
+      }));
+      if (!response.ok) throw new Error(`Status retention failed: ${response.status}`);
+      const { probes, expired } = await response.json();
+      if (![probes, expired].every(Number.isSafeInteger)) throw new Error("Missing retention totals");
+      await activity.markRetentionDay(day);
+      console.info("Status retention completed", { day, probes, expired });
+    }
+    if (!await activity.hasRecentVisit()) {
       console.info("Storefront keep-warm skipped: no recent visit");
       return;
     }
@@ -254,7 +278,7 @@ export default {
         "WWW-Authenticate": 'Basic realm="California Earrings Preview", charset="UTF-8"',
       });
     }
-    if (url.pathname === STATUS_PATH) return privateResponse("Not found.", 404);
+    if (url.pathname === STATUS_PATH || url.pathname === RETENTION_PATH) return privateResponse("Not found.", 404);
     if (restricted && !["GET", "HEAD"].includes(request.method)) {
       return privateResponse("This storefront preview is read only.", 405);
     }

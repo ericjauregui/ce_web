@@ -16,7 +16,7 @@ from werkzeug.serving import make_server
 
 def main():
     os.environ.update(ANALYTICS_D1="1", SESSION_COOKIE_SECURE="false",
-                      SECRET_KEY="synthetic", SITE_STATUS_QUEUE_TOKEN="")
+                      SECRET_KEY="synthetic", SITE_STATUS_QUEUE_TOKEN="synthetic-queue")
     import app
     from domains import analytics_db
     from domains.site_analytics import SiteAnalytics, PACIFIC_TIME
@@ -37,6 +37,40 @@ def main():
         events = {str(uuid4()): (day, "/synthetic-missing", 404) for _ in range(100)}
         store.record_queued_request_statuses(events)
         store.record_queued_request_statuses(events)
+        store.record_queued_request_statuses({str(uuid4()): (day, "/.env", 404)})
+        today = day + timedelta(days=1)
+        with store.engine.begin() as conn:
+            assert conn.exec_driver_sql("SELECT count(*) FROM site_request_status_receipts").scalar() == 100
+            conn.exec_driver_sql("INSERT INTO site_request_status_receipts VALUES (?,?,?,404)",
+                                 (str(uuid4()), day, "/.env"))
+            for table in ("site_request_status_daily_counts", "legacy_site_request_status_daily_counts"):
+                for age, path, status in [(1, "/wp-login.php", 404), (1, "/wp-login.php", 200),
+                        (30, "/recent", 404), (31, "/old", 404), (31, "/other-old", 404),
+                        (90, "/product/missing", 404), (91, "/team/former", 404)]:
+                    conn.exec_driver_sql(f"INSERT INTO {table} VALUES (?,?,?,2)",
+                                         (today - timedelta(days=age), path, status))
+            # Span multiple pages and compact the same day in separate batches.
+            conn.exec_driver_sql("""
+                INSERT INTO legacy_site_request_status_daily_counts
+                WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<60000)
+                SELECT ?, CASE WHEN i%3=0 THEN '/missing-'||i ELSE '/'||i||'/wp-login.php' END,
+                       404,1 FROM n
+            """, (today - timedelta(days=31),))
+        client = app.app.test_client()
+        probe = client.get("/wp-login.php")
+        assert probe.status_code == 404 and "X-Storefront-Status-Path" not in probe.headers
+        assert client.get("/product/missing?private=1").headers["X-Storefront-Status-Path"] == "/product/missing"
+        endpoint = "/internal/status-retention"
+        assert client.post(endpoint).status_code == 404
+        headers = {"Authorization": "Bearer synthetic-queue"}
+        result = client.post(endpoint + "?initial=1", headers=headers).get_json()
+        assert result == {"probes": 40005, "expired": 20012}, result
+        assert client.post(endpoint, headers=headers).get_json() == {"probes": 0, "expired": 0}
+        with store.engine.begin() as conn:
+            assert conn.exec_driver_sql("SELECT count(*) FROM site_request_status_receipts").scalar() == 100
+            assert dict(conn.exec_driver_sql("SELECT page_path,sum(request_count) FROM all_request_counts GROUP BY page_path").all()) == {
+                "/synthetic-missing": 100, "/wp-login.php": 4, "/recent": 4, "/product/missing": 4,
+                "@expired:other": 20008, "@expired:team": 4}
         ConnectAnalytics().record(action="visit", event={})
         store.record_checkout_steps("a"*64, context, {"start", "details", "submit"})
         order = SimpleNamespace(id="synthetic", submitted_at=yesterday,
@@ -60,9 +94,19 @@ def main():
                 conn.exec_driver_sql("INSERT INTO legacy_site_request_status_daily_counts VALUES (?,?,?,?)",
                                      (day, "/historic", 200, 23))
             assert page.goto(base + "/admin/analytics").status == 200
-            assert page.locator("[data-all-requests]").get_attribute("data-all-requests") == "123"
+            assert page.locator("[data-all-requests]").get_attribute("data-all-requests") == "131"
+            assert page.locator("[data-probe-requests]").get_attribute("data-probe-requests") == "4"
+            assert "@expired:" not in page.content()
             assert page.locator("strong[data-funnel-count]").all_text_contents() == ["1", "1", "1"]
             assert "Page views\n1" in page.locator("body").inner_text()
+            history = base + f"/admin/analytics?unit=custom&date_from={today - timedelta(days=91)}&date_to={day}"
+            assert page.goto(history + "&page_filter=team").status == 200
+            assert page.locator("[data-all-requests]").get_attribute("data-all-requests") == "4"
+            assert page.goto(history).status == 200
+            assert page.locator("[data-all-requests]").get_attribute("data-all-requests") == "20147"
+            assert "@expired:" not in page.content()
+            page.locator("#request-status-card > summary").click()
+            assert "20,012 missing requests" in page.locator("#request-status-card").inner_text()
             page.screenshot(path=root / "dashboard.png", full_page=True)
             (root / "dashboard.html").write_text(page.content())
             (root / "evidence.json").write_text(json.dumps({

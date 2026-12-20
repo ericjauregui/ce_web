@@ -407,10 +407,13 @@ class SiteAnalyticsDashboardE2ETests(BaseE2ETest):
             client.dispose()
         with self.analytics.engine.begin() as connection:
             connection.execute(site_request_status_daily_counts.update().values(event_date=self.fixture_date))
+            self.assertEqual(len(connection.execute(select(site_request_status_daily_counts)).all()), 5)
             # Historical rows must be classified without rewriting stored counts.
             connection.execute(site_request_status_daily_counts.insert(), [
                 dict(event_date=self.fixture_date, page_path=path, status_code=status, request_count=count)
                 for path, status, count in [
+                    *[(path, 404, 1) for path in ('/.env', '/wp-login.php', '/.git/config',
+                                                 '/backup.sql', '/phpmyadmin/', '/actuator/env')],
                     ('/.env.production', 404, 20), ('/wp-login.php', 200, 2),
                     ('/config.json', 200, 3),
                     *[(f'/missing-review-{index:02}', 404, 1) for index in range(30)],
@@ -529,13 +532,11 @@ class SiteAnalyticsDashboardE2ETests(BaseE2ETest):
         self.page.locator('#request-status-card > summary').click()
         self.page.locator('#request-review-details > summary').click()
         rows = self.page.locator('#request-review tbody tr')
-        self.assertEqual(rows.count(), 24)
-        for paths, kind in ((sensitive_paths, 'sensitive_probe'),
-                            (scanner_paths, 'scanner_probe'), (other_paths, 'other')):
-            for path in paths:
-                row = rows.filter(has=self.page.get_by_role('cell', name=path, exact=True))
-                self.assertEqual(row.get_attribute('data-request-kind'), kind, path)
-        self.assertEqual(self.page.locator('#request-status-card').get_attribute('data-probe-requests'), '19')
+        self.assertEqual(rows.count(), len(other_paths))
+        for path in other_paths:
+            row = rows.filter(has=self.page.get_by_role('cell', name=path, exact=True))
+            self.assertEqual(row.get_attribute('data-request-kind'), 'other', path)
+        self.assertEqual(self.page.locator('#request-status-card').get_attribute('data-probe-requests'), '0')
         self.assertEqual(self.page.locator('#request-status-summary tbody tr').nth(1)
                          .locator('td').nth(1).inner_text(), '5')
         self.page.locator('#request-status-card > summary').click()
