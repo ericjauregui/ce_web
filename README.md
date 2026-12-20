@@ -24,7 +24,7 @@ The codebase is kept modular so content and feature logic do not accumulate in `
 - `domains/faqs.py`: FAQ loading.
 - `domains/seo.py`: canonical base URL handling plus sitemap `lastmod` generation.
 - `domains/emailing.py`: Microsoft Graph order email delivery and CSV attachments.
-- `domains/orders.py`: durable PostgreSQL order snapshots, idempotency, retrieval, and delivery state.
+- `domains/orders.py` and `domains/order_d1.py`: durable Cloudflare D1 order snapshots, idempotency, retrieval, and delivery state.
 - `domains/cache_control.py`: explicit public asset and private response caching policies.
 
 ## Content model
@@ -78,7 +78,7 @@ uv run python -m playwright install chromium webkit
 Required:
 
 - `SECRET_KEY`: Flask session secret. The app fails fast if it is missing or empty.
-- `DATABASE_URL`: Server-side PostgreSQL URL, required for checkout and migrations. The Cloudflare production storefront uses the direct Neon endpoint. Never put the URL in source control or browser code.
+- Checkout uses the private Cloudflare D1 `ORDERS` binding. For local checkout use the [synthetic container workflow](workers/ce-storefront/orders/README.md).
 
 Optional:
 
@@ -217,7 +217,7 @@ The browser suite covers customer workflows, route behavior, and cross-browser l
 
 - If startup fails with `SECRET_KEY env var not set`, define `SECRET_KEY` in your shell or `.env`.
 - If canonical URLs or sitemap entries point to localhost in production, set `SITE_BASE_URL` to the public domain.
-- If a saved order has no email notification, confirm the Graph settings and inspect its delivery status. Do not resubmit the order: PostgreSQL retains it even if notification fails.
+- If a saved order has no email notification, confirm the Graph settings and inspect its delivery status. D1 retains the order if notification fails. Do not resubmit it.
 - If Playwright-based tests are skipped or fail due to missing browsers, run `uv sync --extra dev` and install Chromium/WebKit with Playwright.
 
 ## Deployment

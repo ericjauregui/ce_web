@@ -5,13 +5,11 @@ description = "California Earrings Flask catalog web app"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
-    "alembic>=1.17,<2",
     "flask==3.1.2",
     "flask-limiter>=4.1,<5",
     "fonttools[woff]>=4.69.1",
     "gunicorn==23.0.0",
     "pillow>=12.1.1",
-    "psycopg[binary]>=3.2,<4",
     "pycountry>=26.2.16",
     "python-dotenv==1.2.1",
     "reportlab>=4.2.0,<5",
@@ -23,6 +21,8 @@ dependencies = [
 [project.optional-dependencies]
 imagegen = ["openai>=2,<3"]
 dev = [
+    "psycopg[binary]>=3.2,<4",
+    "alembic>=1.17,<2",
     "playwright>=1.58,<2",
     "pre-commit>=4.0,<5",
 ]

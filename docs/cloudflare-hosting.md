@@ -1,20 +1,12 @@
 # Cloudflare storefront hosting
 
-`ce-storefront` routes `californiaearrings.com` and `www.californiaearrings.com` to Flask in a Cloudflare Container. Its [Wrangler config](../workers/ce-storefront/wrangler.production.toml) sets the production routes and bindings. The authenticated `workers.dev` address is read-only. Runtime secrets include the direct Neon `DATABASE_URL` and the Flask `SECRET_KEY`.
+`ce-storefront` routes `californiaearrings.com` and `www.californiaearrings.com` to Flask in a Cloudflare Container. Its [Wrangler config](../workers/ce-storefront/wrangler.production.toml) sets the production routes and bindings. The authenticated `workers.dev` address is read-only. Keep the Flask `SECRET_KEY` stable across releases to preserve sessions and signed downloads.
 
 ## Database and order email
 
-Run database commands from an authorized shell with the intended direct Neon `DATABASE_URL` already configured. Apply required schema changes before the release. Run the schema check before deployment. Container startup and health probes do not connect to Neon.
+The private `ORDERS` binding connects the container to `ce-storefront-orders` via an outbound intercept on `orders.internal`. Provision and verify the database using the [order storage guide](../workers/ce-storefront/orders/README.md). No database URL is required. Standard health probes avoid storage. After deployment, request `/_health?orders=1` and require 204 with `X-Order-Storage: d1`.
 
-```sh
-uv run --frozen python -m scripts.database migrate
-uv run --frozen python -m scripts.database check
-uv run --frozen python -m scripts.database verify --order-number '#CE00000001'
-```
-
-Use `migrate` only when a release requires it. Replace the example order number with the order being verified. The verification prints order and email states and item counts without exposing customer information.
-
-Checkout commits the order and line items to Neon before sending any receipt. The production outbox saves email jobs with the order and signals `ce-order-email` after commit. `ce-email-delivery` claims jobs through its `ORDER_SITE` service binding, sends them via Microsoft Graph, retries confirmed transient errors, and polls hourly for missed wakes. Review uncertain sends before resending so customers receive one confirmation. The authenticated `/callback-health` route reads outbox status without sending mail.
+Checkout commits the order and line items to D1 before sending any receipt. The production outbox saves email jobs with the order and signals `ce-order-email` after commit. `ce-email-delivery` claims jobs through its `ORDER_SITE` service binding, sends them via Microsoft Graph, retries confirmed transient errors, and polls hourly for missed wakes. Review uncertain sends before resending so customers receive one confirmation. The authenticated `/callback-health` route reads outbox status without sending mail.
 
 ## Storefront analytics
 
@@ -62,7 +54,7 @@ Successful browser navigations update a timestamp in Cloudflare Durable Object s
 
 ## Roll back a production release
 
-1. In **Workers & Pages → ce-storefront → Deployments**, select the last healthy version and roll back to it. Confirm its container image still exists and its startup check supports the current Neon schema. Keep production DNS and Neon in place. If the schema or bindings are incompatible, deploy a compatible fix forward.
+1. In **Workers & Pages → ce-storefront → Deployments**, select the last healthy version and roll back to it. Confirm its image supports both current D1 bindings and schemas. Do not switch back to a release using a retired order store. If the schema or bindings are incompatible, deploy a compatible fix forward.
 2. Verify that the selected version is active, `/_health` returns 204, the homepage, cart, and checkout respond, and private responses still use `no-store`. Check the public video range and, when email is affected, the authenticated order-email callback and outbox status.
 3. Revert or fix the offending changes on `dev` and fast-forward `main` through the normal release workflow. This reconciles future automatic builds with the live fix. If a Worker rollback cannot be applied, use the same Git release process to redeploy compatible code and assets.
 

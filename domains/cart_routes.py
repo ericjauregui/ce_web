@@ -32,6 +32,7 @@ from domains.orders import (
     IdempotencyConflictError,
     OrderPersistenceError,
     OrderRepository,
+    repository_from_env,
     OrderValidationError,
 )
 from domains.homepage import load_latest_reels
@@ -144,8 +145,7 @@ def register_cart_routes(
             configured = app.extensions.get("order_repository")
             if isinstance(configured, OrderRepository):
                 return configured
-            database_url = str(app.config.get("DATABASE_URL") or os.getenv("DATABASE_URL") or "").strip()
-            repository = OrderRepository(database_url)
+            repository = repository_from_env()
             app.extensions["order_repository"] = repository
             return repository
 

@@ -75,3 +75,8 @@ storage = "sqlite"
 binding = "ANALYTICS"
 database_name = "ce-storefront-analytics"
 database_id = "54c4e860-996c-4835-817e-1283050a1099"
+
+[[d1_databases]]
+binding = "ORDERS"
+database_name = "ce-storefront-orders"
+database_id = "7dd50e3d-77e4-4002-b8e4-77dc3ffde567"

@@ -764,7 +764,7 @@ def send_order_email(
     order_id: str | None = None,
     submitted_at: datetime | str | None = None,
 ) -> dict[str, Any]:
-    # Checkout supplies the durable PostgreSQL order number. The optional legacy
+    # Checkout supplies the durable order number. The optional legacy
     # path remains for direct callers while they migrate to persistence.
     ensure_storage(include_legacy_sequence=order_id is None)
     normalized_customer = _normalize_customer(customer)

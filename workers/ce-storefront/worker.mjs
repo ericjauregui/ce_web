@@ -79,6 +79,25 @@ async function staticResponse(request, env, url) {
   return result;
 }
 
+// Only available to our storefront container via an outbound intercept.
+export class Orders extends WorkerEntrypoint {
+  async fetch(request) {
+    try {
+      const batch = await request.json();
+      const db = this.env.ORDERS;
+      const results = await db.batch(batch.map(([sql, args]) => db.prepare(sql).bind(...args)));
+      if (results.some(result => !result.success)) throw new Error("Batch failed");
+      return Response.json(results.map(result => result.results), {
+        headers: { "Cache-Control": PRIVATE_CACHE },
+      });
+    } catch {
+      // Never log SQL, credentials, private URLs, or bound customer data.
+      console.error("Order database transaction failed");
+      return new Response(null, { status: 503 });
+    }
+  }
+}
+
 export class Analytics extends WorkerEntrypoint {
   fetch(request) {
     return query(this.env.ANALYTICS, request);
@@ -151,7 +170,14 @@ export class Storefront extends DurableObject {
       const { env } = this;
       const studio = isStudio(path);
       let analyticsReady = false;
+      let ordersReady = false;
       if (!studio) {
+        try {
+          await container.interceptOutboundHttp("orders.internal", this.ctx.exports.Orders({ props: {} }));
+          ordersReady = true;
+        } catch (error) {
+          console.error("Order binding unavailable", error.name);
+        }
         try {
           await container.interceptOutboundHttp("analytics.internal", this.ctx.exports.Analytics({ props: {} }));
           analyticsReady = true;
@@ -169,7 +195,7 @@ export class Storefront extends DurableObject {
           BRAND_STUDIO: "1", STOREFRONT_PROXY: "cloudflare",
         } : {
           ANALYTICS_D1: analyticsReady ? "1" : "0",
-          DATABASE_URL: env.DATABASE_URL,
+          ORDERS_D1: ordersReady ? "1" : "0",
           SECRET_KEY: env.SECRET_KEY,
           STOREFRONT_PROXY: "cloudflare",
           CATALOG_MEDIA_BASE_URL: env.CATALOG_MEDIA_BASE_URL ?? "",
@@ -213,13 +239,13 @@ export default {
   },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    const { STOREFRONT_HOST: host, DATABASE_URL, SECRET_KEY, SITE_STATUS_QUEUE_TOKEN } = env;
+    const { STOREFRONT_HOST: host, SECRET_KEY, SITE_STATUS_QUEUE_TOKEN } = env;
     if (host && url.hostname === `www.${host}`) {
       url.hostname = host;
       url.protocol = "https:";
       return Response.redirect(url, 301);
     }
-    if (!(host && DATABASE_URL && SECRET_KEY && SITE_STATUS_QUEUE_TOKEN)) {
+    if (!(host && SECRET_KEY && SITE_STATUS_QUEUE_TOKEN)) {
       return privateResponse("Storefront is unavailable.", 503);
     }
     const restricted = url.hostname !== host;

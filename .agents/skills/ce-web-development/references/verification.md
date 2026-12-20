@@ -21,7 +21,7 @@ git diff --check
 
 App startup requires `SECRET_KEY`; checkout needs a configured database. Do not print `.env` while diagnosing configuration. Check process/port ownership before starting/stopping a preview.
 
-For orders, run the synthetic local commerce E2E flow first. Retained isolated checks and their failure inventory are in `tests/ISOLATED_TEST_RATIONALE.md`. PostgreSQL integration is opt-in via `TEST_DATABASE_URL` against a dedicated migrated test database, never production. Inspect E2E database/email mocking before submitting a test order; local UI work does not authorize real staff notifications.
+For orders, run the synthetic local commerce E2E flow first. Retained isolated checks and their failure inventory are in `tests/ISOLATED_TEST_RATIONALE.md`. Exercise the D1 binding with the synthetic Worker journey in `workers/ce-storefront/orders/README.md`. Legacy PostgreSQL fixtures are historical only. Inspect E2E database/email mocking before submitting a test order; local UI work does not authorize real staff notifications.
 
 Dev extras include Playwright. Do not assume Node, pytest, browser binaries, or an old app-bundled runtime path exists. Inspect installed tools. The E2E runner treats missing Playwright or browser binaries as a failure.
 

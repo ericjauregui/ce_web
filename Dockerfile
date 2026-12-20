@@ -13,16 +13,14 @@ RUN uv sync --frozen --no-dev --no-install-project --no-cache \
     && useradd --system --uid 10001 storefront \
     && install -d -o storefront /app/logs
 
-COPY app.py alembic.ini ./
+COPY app.py ./
 COPY domains ./domains
 COPY catalog ./catalog
-COPY migrations ./migrations
 COPY templates ./templates
 COPY --chown=storefront static ./static
-COPY scripts/database.py ./scripts/database.py
 
 USER storefront
 EXPOSE 8080
 
 # Migrations run separately before deployment. A container may restart at any time.
-CMD ["sh", "-ec", "if [ x$BRAND_STUDIO = x1 ]; then exec .venv/bin/gunicorn --workers 1 --threads 6 --timeout 60 --bind 0.0.0.0:8080 'domains.brand_media:create_app()'; fi; exec .venv/bin/gunicorn --workers 1 --threads 2 --timeout 60 --bind 0.0.0.0:8080 app:app"]
+CMD ["sh", "-ec", "if [ x$BRAND_STUDIO = x1 ]; then exec .venv/bin/gunicorn --workers 1 --threads 6 --timeout 60 --bind 0.0.0.0:8080 'domains.brand_media:create_app()'; fi; exec .venv/bin/gunicorn --workers 1 --threads 2 --keep-alive 0 --timeout 60 --bind 0.0.0.0:8080 app:app"]

@@ -2,7 +2,7 @@
 
 ## Source map and permanent constraints
 
-`domains/cart.py` handles cart shaping and exports. `cart_routes.py` orchestrates checkout and downloads. `orders.py` owns durable SQLAlchemy snapshots, idempotency, and email state. `emailing.py` prepares receipts, and `ce-email-delivery` processes the order-email outbox. Schema lifecycle uses `migrations/` and `scripts/database.py`.
+`domains/cart.py` handles cart shaping and exports. `cart_routes.py` orchestrates checkout and downloads. `orders.py` validates snapshots. `order_d1.py` owns durable D1 batches, idempotency and email leases. `emailing.py` prepares receipts, and `ce-email-delivery` processes the order-email outbox. See `workers/ce-storefront/orders/README.md` for D1 provisioning and synthetic verification.
 
 Orders never record prices, currency, unit prices, amounts, or line totals, including nested metadata. Historical migrations may contain removed columns; retain migration history and add proper revisions.
 
@@ -15,7 +15,7 @@ Keep internal identity/UUID separate from readable numbers such as `#CE00000001`
 - Matching retries on the same idempotency key return the saved order without duplicate writes/email. Reusing an accepted key with changed payload conflicts.
 - Email failure leaves the order committed. Persisted transport acceptance does not guarantee inbox delivery.
 - Downloads use saved snapshots and private access checks. Do not reconstruct historical orders from mutable catalog data or put customer records in signed client cookies.
-- PostgreSQL has no production local-file fallback; SQLite is explicitly test-only.
+- Production requires the private ORDERS binding. Local SQLite is for tests only.
 
 ## Exports
 

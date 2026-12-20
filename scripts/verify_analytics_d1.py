@@ -15,7 +15,7 @@ from werkzeug.serving import make_server
 
 
 def main():
-    os.environ.update(ANALYTICS_D1="1", DATABASE_URL="disabled", SESSION_COOKIE_SECURE="false",
+    os.environ.update(ANALYTICS_D1="1", SESSION_COOKIE_SECURE="false",
                       SECRET_KEY="synthetic", SITE_STATUS_QUEUE_TOKEN="")
     import app
     from domains import analytics_db

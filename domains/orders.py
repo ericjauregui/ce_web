@@ -565,6 +565,12 @@ class OrderRepository:
             for position, item in enumerate(normalized_items, start=1)
         ]
 
+        return self._persist(record, queue_email)
+
+    def _persist(self, record, queue_email):
+        normalized_key = record.idempotency_key
+        digest = record.payload_hash
+        now = record.created_at
         try:
             with Session(self.engine) as session, session.begin():
                 existing = session.scalar(
@@ -745,4 +751,5 @@ class OrderRepository:
 
 
 def repository_from_env() -> OrderRepository:
-    return OrderRepository(database_url_from_env())
+    from domains.order_d1 import D1OrderRepository
+    return D1OrderRepository()

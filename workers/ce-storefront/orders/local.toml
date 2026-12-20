@@ -1,0 +1,53 @@
+name = "ce-storefront-local"
+main = "../worker.mjs"
+compatibility_date = "2026-12-02"
+[vars]
+STOREFRONT_HOST = "127.0.0.1"
+ORDER_EMAIL_WORKER_ENABLED = "1"
+ORDER_EMAIL_WORKER_TOKEN_SHA256 = "736bc89a7786bf6383935842180e9794466c388d98ac3d33c531d5de9266e2c8"
+GRAPH_SENDER_UPN = "orders@example.test"
+EMAIL_TRANSPORT = "graph"
+AZURE_TENANT_ID = "synthetic"
+AZURE_CLIENT_ID = "synthetic"
+AZURE_CLIENT_SECRET = "synthetic"
+SECRET_KEY = "synthetic"
+SITE_STATUS_QUEUE_TOKEN = "synthetic"
+[version_metadata]
+binding = "WORKER_VERSION"
+[[queues.producers]]
+binding = "SITE_STATUS_QUEUE"
+queue = "ce-local"
+[[queues.consumers]]
+queue = "ce-local"
+max_batch_timeout = 1
+[[d1_databases]]
+binding = "ANALYTICS"
+database_name = "synthetic"
+database_id = "local-only"
+[[containers]]
+class_name = "Storefront"
+scheduling_policy = "durable_object"
+
+[containers.images.storefront]
+dockerfile = "../../../Dockerfile"
+build_context = "../../.."
+
+[[durable_objects.bindings]]
+name = "STOREFRONT"
+class_name = "Storefront"
+
+[exports.Storefront]
+type = "durable-object"
+storage = "sqlite"
+
+
+[assets]
+directory = "../../../static"
+binding = "ASSETS"
+run_worker_first = true
+html_handling = "none"
+
+[[d1_databases]]
+binding = "ORDERS"
+database_name = "test-orders"
+database_id = "local-orders"

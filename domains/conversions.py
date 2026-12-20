@@ -4,11 +4,10 @@ import logging
 import os
 import re
 
-from sqlalchemy import Column, DateTime, MetaData, String, Table, select
+from sqlalchemy import Column, DateTime, MetaData, String, Table
 from sqlalchemy.dialects.sqlite import insert
 
 from domains.analytics_db import analytics_engine
-from domains.orders import OrderRecord
 
 confirmations = Table(
     "checkout_confirmations", MetaData(),
@@ -34,11 +33,7 @@ def publish_confirmations(*, order=None, repository=None):
             rows = [confirmation(order.id, order.submitted_at, order.metadata.get("checkout_analytics_context"))]
         else:
             # Reconcile during the existing outbox wake, including missed or delayed writes.
-            with repository.engine.connect() as source:
-                rows = [confirmation(*row) for row in source.execute(select(
-                    OrderRecord.id, OrderRecord.submitted_at,
-                    OrderRecord.order_metadata["checkout_analytics_context"].as_string(),
-                ).where(OrderRecord.order_metadata["source"].as_string() == "web_checkout"))]
+            rows = [confirmation(*row) for row in repository.web_confirmations()]
         with analytics_engine().begin() as target:
             for offset in range(0, len(rows), 30):
                 target.execute(insert(confirmations).values(rows[offset:offset+30])

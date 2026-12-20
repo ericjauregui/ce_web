@@ -10,11 +10,11 @@ The Save Our Contact button downloads Giancarlo Jauregui's existing contact deta
 
 The existing Cloudflare Web Analytics beacon remains on the page for page performance and visits. A small first-party endpoint separately increments aggregate `connect_event_counts` rows for `visit`, `whatsapp`, `save_contact`, `instagram`, `tiktok`, and `shop`. Rows contain the date, show key/name, booth, action, and count. They do not contain IP addresses, device identifiers, or contact details. The permanent `/connect` URL needs no query parameters.
 
-Run the normal database migration before deploying the app. For a show summary, query the configured PostgreSQL database privately:
+For a show summary including historical counts, query the private analytics D1 database.
 
 ```sql
 SELECT trade_show_name, booth, action, SUM(count) AS total
-FROM connect_event_counts
+FROM all_connect_counts
 GROUP BY trade_show_name, booth, action
 ORDER BY trade_show_name, booth, action;
 ```

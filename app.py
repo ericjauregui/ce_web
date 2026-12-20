@@ -356,6 +356,15 @@ warm_runtime_caches()
 
 @app.get("/_health")
 def storefront_health():
+    if request.args.get("orders") == "1":
+        from domains.order_d1 import check_order_storage
+        from domains.orders import DatabaseConfigurationError, OrderPersistenceError
+
+        try:
+            check_order_storage()
+        except (DatabaseConfigurationError, OrderPersistenceError):
+            return "", 503, {"Cache-Control": "no-store"}
+        return "", 204, {"Cache-Control": "no-store", "X-Order-Storage": "d1"}
     region = os.getenv("CLOUDFLARE_REGION")
     return "", 204, {"X-Storefront-Region": region} if region else {}
 
